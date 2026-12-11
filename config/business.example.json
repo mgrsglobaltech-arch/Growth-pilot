@@ -88,6 +88,15 @@
     "whatsapp": "+91 90000 12345",
     "handle": "@spiceroutekitchen"
   },
+  "creative": {
+    "tier": "premium",
+    "ai_monthly_cap_usd": 80,
+    "ai_clips_per_reel": 3,
+    "enhance_photos": true,
+    "voiceover": true,
+    "voiceover_language": "English",
+    "voice_id": ""
+  },
   "auto_approve_posts": false,
   "lead_autoreply": true,
   "photo_library": [

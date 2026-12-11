@@ -35,6 +35,7 @@ You can also send any idea as a message (for example "post about our new mango l
 - **n8n** handles the schedules and the WhatsApp webhook, and gives you a dashboard with the history of every run. The 7 workflows are imported automatically on first start.
 - **The engine** (`lib/`) is plain Node.js that n8n calls from Code nodes. It contains all the logic: prompts, approvals, budget limits, retries and duplicate protection.
 - **The media service** (`media/`) turns Claude's design specs into images (HTML templates rendered by headless Chromium) and reels (ffmpeg: photo zoom/pan or your video clips, text overlays, music). It also stores the photos and videos you send on WhatsApp. Templates: `photo`, `photo_caption`, `offer`, `tip`, `quote`, `festival`, `testimonial`, `cover`, `list`, `cta`; reels add a text overlay per scene. Fonts for English and Indian scripts and emoji are included.
+- **Premium content** (`lib/genai.js`, optional): Claude acts as creative director. Google **Veo** turns your real food/product photos into short video clips with natural sound, the **Gemini image model** retouches your photos (lighting, background, framing) without changing the product, and **ElevenLabs** records a voiceover. The media service mixes it all with exact text overlays (prices are never drawn by AI) and music. See *Premium content* below.
 - Posting uses **Meta's official APIs directly**, not Postiz. For Facebook and Instagram only, this is simpler and has fewer parts that can break. Postiz can be added later for TikTok, LinkedIn, X and YouTube.
 
 ## Quick start
@@ -77,6 +78,33 @@ You need: a server with Docker (a VPS with 2 vCPU / 4 GB RAM is comfortable for 
 | `ads.scale_step` | size of a proposed budget increase (default 0.2 = +20%) |
 | `ads.special_ad_categories` | e.g. `["HOUSING"]` if your ads are about housing, jobs, credit or politics |
 
+| `creative.tier` | `premium` (AI video, retouch, voiceover when the keys are set) or `standard` (photos + templates only) |
+| `creative.ai_monthly_cap_usd` | hard monthly limit for AI generation (default 80); past it, posts use standard visuals |
+| `creative.ai_clips_per_reel` | most AI video clips per reel (default 3) |
+| `creative.enhance_photos` / `creative.voiceover` | turn photo retouching or voiceovers off |
+| `creative.voiceover_language` / `creative.voice_id` | voiceover language (e.g. `Hindi`, `Telugu`) and ElevenLabs voice (default `ELEVENLABS_VOICE_ID`) |
+
+## Premium content
+
+With `GEMINI_API_KEY` (and `ELEVENLABS_API_KEY` + a voice id for voiceovers) in `.env`, each post is produced like this:
+
+1. **Claude** plans the post as before, and for reels also writes a *motion* direction per scene ("steam rising, slow push-in") and a voiceover script timed to the reel (about 2.3 words a second, hook first, call to action last).
+2. **Photo retouch:** every library photo used is retouched once per shape (4:5 posts, 9:16 reels) by the Gemini image model and saved, so later posts reuse it for free. The prompt keeps the dish/product exactly as photographed; nothing is invented.
+3. **AI video:** up to `ai_clips_per_reel` scenes become 4-second Veo clips animated *from your photo*, with natural sound (sizzle, pouring).
+4. **Voiceover:** ElevenLabs reads the script; the media service ducks the clip sound and music under the voice.
+5. **Check:** Claude reviews the cover and three frames of the finished reel next to your original photo. If the AI changed the food, it removes that clip and the reel is re-made from the photo; anything already paid for is reused, not generated again.
+6. The approval card on WhatsApp shows what was used and the cost: `✨ 2 AI video clips · voiceover · AI cost $3.42`.
+
+**Costs (estimates, check your own pricing):** a 4 s Veo clip with sound ≈ $1.60, a retouched photo ≈ $0.14 (once per photo), a voiceover ≈ $0.02–0.05. A premium reel with 3 clips is about $5; a carousel about $0.15–0.60 the first time its photos are used. Every generation is logged in the `gp_ai_spend` table and counted against `creative.ai_monthly_cap_usd` before it runs. Send `AI` on WhatsApp to see this month's spend; the daily report shows it too.
+
+**Never blocks posting:** if a key is missing, the monthly cap is reached, Veo filters a clip or a provider is down, that part falls back to the standard visual and the reason is shown on the approval card.
+
+**Note:** Meta asks for AI-generated or edited realistic media to be labelled, and Instagram may add an "AI info" label on its own. Posts that use AI clips or retouched photos are marked `ai_generated` in the database.
+
+**Getting the keys:**
+- Gemini API: sign in at Google AI Studio (aistudio.google.com) → *Get API key*. Veo and the image models need billing enabled on the Google Cloud project behind the key.
+- ElevenLabs: elevenlabs.io → *Developers* → *API keys*. Choose a voice in the Voice Library, add it to *My voices* and copy its voice id into `ELEVENLABS_VOICE_ID`. A paid plan is needed for commercial use.
+
 ## WhatsApp commands (from the owner's number)
 
 | Send | What happens |
@@ -94,6 +122,7 @@ You need: a server with Docker (a VPS with 2 vCPU / 4 GB RAM is comfortable for 
 | `CHECK ADS` | checks your Meta setup and has Meta validate a test campaign of each type; nothing goes live |
 | `PAUSE` | pause all ads immediately |
 | `REPORT` | today's numbers |
+| `AI` | premium AI spend this month (video clips, retouched photos, voiceovers) and the cap |
 | `CANCEL 12` / `RETRY 12` | cancel a scheduled post / retry a failed one |
 | `HELP` | the command list |
 
@@ -139,12 +168,14 @@ node scripts/simulate-whatsapp.js --from 919812345678 --referral AD_ID "hi, saw 
 
 - **Claude:** about 6–8 Claude calls a day for content (planning plus a design check per post; each photo is described once), plus about 1 per customer message. Each is a few cents with the default model at `CLAUDE_EFFORT=medium`. Set `CLAUDE_MODEL` to change the model.
 - **WhatsApp:** messages that answer a customer within 24 hours are free. The wake-up template is a paid utility message, a few paise to cents depending on the country.
+- **Premium AI content (optional):** about $5 per premium reel, capped by `creative.ai_monthly_cap_usd` (default $80 a month). See *Premium content*.
 - **Server:** about $10–20 a month for a VPS that renders reels comfortably. n8n self-hosted is free for your own business.
 - **Music for reels:** put royalty-free tracks you're allowed to use commercially in `./music`.
 
 ## Limits of this prototype (planned next)
 
-- Visuals come from your own photos and videos plus branded templates. There is no built-in AI image or video generation (optional `IMAGE_API_URL` hook for images). Reels are slideshows/clips with text and music, no voice-over yet.
+- Premium AI video and photo retouching use the Gemini API (Veo / Gemini image models). Their request formats and model ids were built from Google's published docs and tested against a stand-in, not yet against the live API: set the keys and send `REEL` while `DRY_RUN=true` first (nothing is posted to Meta, but the AI generation is real and costs about $5). Model ids are settings (`VEO_MODEL`, `GEMINI_IMAGE_MODEL`) because Google renames preview models.
+- AI clips are made from your own photos only; GrowthPilot never generates dishes or products from text, so it cannot show something you don't sell.
 - Best posting times are learned from your own results only when `auto_posting_times` is on and there is enough history.
 - Sales from WhatsApp chats are counted from your `SOLD` replies; GrowthPilot does not yet send them back to Meta (Conversions API), so Meta optimises for chats, not purchases, in WhatsApp sales ads.
 - Facebook, Instagram and Meta ads only. TikTok, Google Ads and LinkedIn are not supported yet.

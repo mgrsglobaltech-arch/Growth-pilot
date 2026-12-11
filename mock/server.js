@@ -18,7 +18,12 @@ function createMock() {
     slides: format === 'reel' ? [] : format === 'carousel'
       ? [slide('cover', '5 reasons to try us', i), slide('list', 'Slow-cooked'), slide('list', 'Fresh spices'), slide('cta', 'Order today', -1)]
       : [slide('photo_caption', 'Weekend biryani', i)],
-    scenes: format === 'reel' ? [{ text: 'Hungry?', asset: 0, seconds: 2.5 }, { text: 'Fresh biryani', asset: 1, seconds: 3 }, { text: 'WhatsApp to order', asset: -1, seconds: 3 }] : [],
+    scenes: format === 'reel' ? [
+      { text: 'Hungry?', asset: 0, seconds: 2.5, motion: 'steam rising, slow push-in' },
+      { text: 'Fresh biryani', asset: 1, seconds: 3, motion: '' },
+      { text: 'WhatsApp to order', asset: -1, seconds: 3, motion: '' },
+    ] : [],
+    voiceover: format === 'reel' ? 'Hungry? Our dum biryani is slow-cooked fresh every day. Message us on WhatsApp to order.' : '',
     image_prompt: 'A plate of biryani',
   });
 
@@ -45,7 +50,7 @@ function createMock() {
       };
     } else if (props.includes('ok') && props.includes('fixed')) {
       const ok = state.qaOk !== false;
-      out = { ok, issues: ok ? [] : ['Headline is cut off'], fixed: specFor(/"format":"(\w+)"/.exec(prompt)?.[1] || 'image') };
+      out = { ok, issues: ok ? [] : ['Headline is cut off'], fixed: specFor(/\\?"format\\?":\\?"(\w+)/.exec(prompt)?.[1] || 'image') };
     } else if (props.includes('quality')) {
       out = { description: 'A plate of chicken biryani on a brass plate', quality: state.photoQuality || 'good', issues: '' };
     } else if (props.includes('daily_budget')) {
@@ -132,13 +137,22 @@ function createMock() {
   }
 
   // Media service stand-in (designs/reels are not really rendered here).
-  function mediaReply(path, body, base) {
+  function mediaReply(path, body, base, ctype = '') {
     if (path === '/render/images') {
       const slides = (body.slides || []).map((sl) => ({ url: `${base}/img/${nextId('slide')}.jpg`, overflow: Boolean(state.overflow), template: sl.template }));
       return { urls: slides.map((x) => x.url), slides };
     }
-    if (path === '/render/reel') return { url: `${base}/img/${nextId('reel')}.mp4`, cover_url: `${base}/img/${nextId('cover')}.jpg`, seconds: 8.5, bytes: 1000 };
-    if (path === '/store') return { url: `${base}/img/${nextId('upload')}.jpg`, kind: 'image' };
+    if (path === '/render/reel') {
+      return {
+        url: `${base}/img/${nextId('reel')}.mp4`, cover_url: `${base}/img/${nextId('cover')}.jpg`, seconds: 8.5, bytes: 1000,
+        frames: [1, 2, 3].map(() => `${base}/img/${nextId('frame')}.jpg`), voiceover: Boolean(body.voiceover_url),
+      };
+    }
+    if (path === '/store') {
+      const kind = /video/.test(ctype) ? 'video' : /audio/.test(ctype) ? 'audio' : 'image';
+      const ext = { video: 'mp4', audio: 'mp3', image: 'jpg' }[kind];
+      return { url: `${base}/img/${nextId(`upload_${kind}`)}.${ext}`, kind };
+    }
     return null;
   }
 
@@ -160,7 +174,10 @@ function createMock() {
       if (url.pathname === '/__reset') { calls.length = 0; return send(200, { ok: true }); }
       if (url.pathname === '/__config') { Object.assign(state, body); return send(200, state); }
 
-      calls.push({ method: req.method, path: url.pathname, query, body, auth: req.headers.authorization || req.headers['x-api-key'] || null });
+      calls.push({
+        method: req.method, path: url.pathname, query, body,
+        auth: req.headers.authorization || req.headers['x-api-key'] || req.headers['x-goog-api-key'] || req.headers['xi-api-key'] || null,
+      });
 
       if (url.pathname.startsWith('/v1/messages')) return send(200, claudeReply(body));
       if (url.pathname.startsWith('/trends')) {
@@ -171,7 +188,45 @@ function createMock() {
       }
       if (url.pathname.startsWith('/img/') || url.pathname.startsWith('/wa-download/')) return send(200, JPEG, 'image/jpeg');
       if (url.pathname === '/health') return send(200, { ok: true });
-      if (req.method === 'POST' && ['/render/images', '/render/reel', '/store'].includes(url.pathname)) return send(200, mediaReply(url.pathname, body, base));
+      if (req.method === 'POST' && ['/render/images', '/render/reel', '/store'].includes(url.pathname)) {
+        return send(200, mediaReply(url.pathname, body, base, req.headers['content-type'] || ''));
+      }
+      // Google Gemini API stand-ins: Veo (image -> video) and image editing.
+      if (url.pathname.startsWith('/v1beta/')) {
+        const key = req.headers['x-goog-api-key'];
+        if (!key) return send(403, { error: { message: 'API key missing' } });
+        if (req.method === 'POST' && url.pathname.endsWith(':predictLongRunning')) {
+          if (state.veoFail) return send(400, { error: { message: state.veoFail } });
+          state.veoStarts = (state.veoStarts || 0) + 1;
+          return send(200, { name: `models/veo/operations/op${state.veoStarts}` });
+        }
+        if (req.method === 'GET' && /\/operations\//.test(url.pathname)) {
+          state.veoPolls = (state.veoPolls || 0) + 1;
+          if (state.veoPolls % 2 === 1) return send(200, { name: url.pathname.slice(8), done: false });
+          return send(200, {
+            name: url.pathname.slice(8), done: true,
+            response: { generateVideoResponse: { generatedSamples: [{ video: { uri: `${base}/v1beta/files/veo${state.veoPolls}:download?alt=media` } }] } },
+          });
+        }
+        if (req.method === 'GET' && url.pathname.startsWith('/v1beta/files/')) {
+          // The real API redirects downloads to a storage host.
+          res.writeHead(302, { Location: `${base}/files-cdn/veo.mp4` });
+          return res.end();
+        }
+        if (req.method === 'POST' && url.pathname.endsWith(':generateContent')) {
+          return send(200, { candidates: [{ content: { parts: [{ text: 'Here you go' }, { inlineData: { mimeType: 'image/jpeg', data: JPEG.toString('base64') } }] }, finishReason: 'STOP' }] });
+        }
+        return send(404, { error: { message: 'mock: unknown Gemini route' } });
+      }
+      if (url.pathname.startsWith('/files-cdn/')) {
+        calls[calls.length - 1].auth = req.headers['x-goog-api-key'] || null;
+        return send(200, Buffer.from('mock-mp4-bytes'), 'video/mp4');
+      }
+      // ElevenLabs text-to-speech stand-in.
+      if (req.method === 'POST' && url.pathname.startsWith('/v1/text-to-speech/')) {
+        if (!req.headers['xi-api-key']) return send(401, { detail: 'missing key' });
+        return send(200, Buffer.from('ID3mock-mp3-bytes'), 'audio/mpeg');
+      }
       if (url.pathname.startsWith('/holidays.ics')) {
         return send(200, `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:${state.holidayDate || '20261225'}\r\nSUMMARY:Christmas\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`, 'text/calendar');
       }

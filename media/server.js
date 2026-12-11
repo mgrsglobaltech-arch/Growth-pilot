@@ -99,69 +99,133 @@ function pickMusic() {
   }
 }
 
-/** Vertical 1080x1920 reel: moving photos/clips + text overlays + fades + music. */
-async function renderReel({ scenes, brand, music = true }) {
+async function probeSeconds(file) {
+  const out = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]);
+  return Number(String(out).trim()) || 0;
+}
+
+async function hasAudio(file) {
+  const out = await run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', file]);
+  return String(out).trim().length > 0;
+}
+
+const AUDIO = ['-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-ac', '2'];
+
+/**
+ * Vertical 1080x1920 reel: moving photos / video clips + text overlays + sound.
+ * scenes: [{photo_url | video_url, text, seconds, position, start, keep_audio}]
+ *   keep_audio: keep the clip's own sound (e.g. AI video with native audio: sizzle, pouring).
+ * voiceover_url: optional narration (mp3); the reel is extended if the narration is longer.
+ * Sound mix: narration on top, clip sound and music lowered underneath it.
+ */
+async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl = null }) {
   if (!Array.isArray(scenes) || scenes.length < 2) throw new Error('a reel needs at least 2 scenes');
   const W = 1080; const H = 1920; const FPS = 30;
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'reel-'));
   try {
     const clips = [];
     let total = 0;
-    for (const [i, sc] of scenes.slice(0, 10).entries()) {
+    let clipSound = false;
+    const list10 = scenes.slice(0, 10);
+    for (const [i, sc] of list10.entries()) {
       const secs = Math.min(Math.max(Number(sc.seconds) || 3, 1.5), 8);
       total += secs;
       const overlay = path.join(tmp, `ov${i}.png`);
-      const last = i === scenes.length - 1;
+      const last = i === list10.length - 1;
       await renderToFile({
         template: 'reel_text', type: 'png', width: W, height: H, brand, file: overlay,
         data: { headline: sc.text || '', position: sc.position || (i === 0 ? 'top' : 'bottom'), big: i === 0, highlight: i === 0 || last, show_logo: last, footer: last ? (brand?.whatsapp ? `💬 WhatsApp ${brand.whatsapp}` : brand?.name || '') : '' },
       });
       const clip = path.join(tmp, `c${i}.mp4`);
       const fade = `fade=t=in:st=0:d=0.25,fade=t=out:st=${(secs - 0.25).toFixed(2)}:d=0.25`;
+      const silence = ['-f', 'lavfi', '-t', String(secs), '-i', 'anullsrc=r=44100:cl=stereo'];
       let args;
       if (sc.video_url) {
         const v = await download(sc.video_url, tmp);
-        args = ['-y', '-ss', String(sc.start || 0), '-t', String(secs), '-i', v, '-i', overlay, '-filter_complex',
-          `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},setsar=1[bg];[bg][1:v]overlay=0:0,${fade},format=yuv420p[v]`,
-          '-map', '[v]', '-an', '-t', String(secs)];
+        const sound = Boolean(sc.keep_audio) && await hasAudio(v);
+        clipSound = clipSound || sound;
+        const audio = sound
+          ? `;[0:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:${secs},afade=t=out:st=${Math.max(secs - 0.3, 0).toFixed(2)}:d=0.3[a]`
+          : '';
+        args = ['-y', '-ss', String(sc.start || 0), '-t', String(secs), '-i', v, '-i', overlay, ...(sound ? [] : silence), '-filter_complex',
+          `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},setsar=1,tpad=stop_mode=clone:stop_duration=${secs}[bg];[bg][1:v]overlay=0:0,${fade},format=yuv420p[v]${audio}`,
+          '-map', '[v]', '-map', sound ? '[a]' : '2:a', '-t', String(secs)];
       } else if (sc.photo_url) {
         const img = await download(sc.photo_url, tmp);
         const frames = Math.round(secs * FPS);
         const zoomIn = i % 2 === 0;
         const z = zoomIn ? `min(1+0.10*on/${frames},1.10)` : `max(1.10-0.10*on/${frames},1.0)`;
-        args = ['-y', '-loop', '1', '-t', String(secs), '-i', img, '-i', overlay, '-filter_complex',
+        args = ['-y', '-loop', '1', '-t', String(secs), '-i', img, '-i', overlay, ...silence, '-filter_complex',
           `[0:v]scale=${W * 2}:${H * 2}:force_original_aspect_ratio=increase,crop=${W * 2}:${H * 2},zoompan=z='${z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=${FPS},setsar=1[bg];[bg][1:v]overlay=0:0,${fade},format=yuv420p[v]`,
-          '-map', '[v]', '-an', '-t', String(secs)];
+          '-map', '[v]', '-map', '2:a', '-t', String(secs)];
       } else {
         const color = (brand?.primary || '#C8102E').replace('#', '0x');
-        args = ['-y', '-f', 'lavfi', '-t', String(secs), '-i', `color=c=${color}:s=${W}x${H}:r=${FPS}`, '-i', overlay, '-filter_complex',
-          `[0:v][1:v]overlay=0:0,${fade},format=yuv420p[v]`, '-map', '[v]', '-an', '-t', String(secs)];
+        args = ['-y', '-f', 'lavfi', '-t', String(secs), '-i', `color=c=${color}:s=${W}x${H}:r=${FPS}`, '-i', overlay, ...silence, '-filter_complex',
+          `[0:v][1:v]overlay=0:0,${fade},format=yuv420p[v]`, '-map', '[v]', '-map', '2:a', '-t', String(secs)];
       }
-      await run('ffmpeg', [...args, '-r', String(FPS), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', clip]);
+      await run('ffmpeg', [...args, '-r', String(FPS), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', ...AUDIO, clip]);
       clips.push(clip);
     }
     const list = path.join(tmp, 'list.txt');
     await fsp.writeFile(list, clips.map((c) => `file '${c}'`).join('\n'));
-    const silent = path.join(tmp, 'joined.mp4');
-    await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent]);
+    const joined = path.join(tmp, 'joined.mp4');
+    await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined]);
+
+    // Narration decides the length: hold the last frame if it runs longer than the pictures.
+    const vo = voiceUrl ? await download(voiceUrl, tmp) : null;
+    const voSecs = vo ? await probeSeconds(vo) : 0;
+    const length = Math.max(total, vo ? voSecs + 0.8 : 0);
+    const hold = length - total;
+
+    const track = music ? pickMusic() : null;
+    const inputs = ['-i', joined];
+    const mix = [];
+    let n = 1;
+    // Clip sound: full when alone, lowered under narration.
+    mix.push(`[0:a]apad,atrim=0:${length.toFixed(2)},volume=${vo ? 0.35 : 1}[s]`);
+    const labels = ['[s]'];
+    if (track) {
+      inputs.push('-stream_loop', '-1', '-i', track);
+      const vol = vo ? 0.12 : clipSound ? 0.3 : 0.8;
+      mix.push(`[${n}:a]atrim=0:${length.toFixed(2)},afade=t=in:d=0.5,afade=t=out:st=${Math.max(length - 1, 0).toFixed(2)}:d=1,volume=${vol}[m]`);
+      labels.push('[m]');
+      n += 1;
+    }
+    if (vo) {
+      inputs.push('-i', vo);
+      mix.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,adelay=300|300,volume=1.0[n]`);
+      labels.push('[n]');
+      n += 1;
+    }
+    mix.push(`${labels.join('')}amix=inputs=${labels.length}:duration=first:normalize=0,alimiter=limit=0.95[a]`);
+    const video = hold > 0.05
+      ? ['-filter_complex', `[0:v]tpad=stop_mode=clone:stop_duration=${hold.toFixed(2)}[v];${mix.join(';')}`, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p']
+      : ['-filter_complex', mix.join(';'), '-map', '0:v', '-c:v', 'copy'];
 
     const name = newName('mp4');
     const outFile = path.join(MEDIA_DIR, name);
-    const track = music ? pickMusic() : null;
-    const audioIn = track ? ['-stream_loop', '-1', '-i', track] : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo'];
-    await run('ffmpeg', ['-y', '-i', silent, ...audioIn, '-filter_complex', `[1:a]afade=t=in:d=0.5,afade=t=out:st=${Math.max(total - 1, 0).toFixed(2)}:d=1,volume=0.8[a]`,
-      '-map', '0:v', '-map', '[a]', '-t', total.toFixed(2), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outFile]);
+    await run('ffmpeg', ['-y', ...inputs, ...video, '-map', '[a]', '-t', length.toFixed(2), ...AUDIO, '-movflags', '+faststart', outFile]);
     const cover = newName('jpg');
     await run('ffmpeg', ['-y', '-ss', '0.8', '-i', outFile, '-frames:v', '1', '-q:v', '3', path.join(MEDIA_DIR, cover)]);
+    // A few frames for the quality check (AI video can drift away from the real product).
+    const frames = [];
+    for (const f of [0.3, 0.55, 0.8]) {
+      const fn = newName('jpg');
+      await run('ffmpeg', ['-y', '-ss', (length * f).toFixed(2), '-i', outFile, '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '4', path.join(MEDIA_DIR, fn)]);
+      frames.push(publicUrl(fn));
+    }
     const size = (await fsp.stat(outFile)).size;
-    return { url: publicUrl(name), cover_url: publicUrl(cover), seconds: Number(total.toFixed(1)), bytes: size, music: Boolean(track) };
+    return {
+      url: publicUrl(name), cover_url: publicUrl(cover), frames, seconds: Number(length.toFixed(1)), bytes: size,
+      music: Boolean(track), voiceover: Boolean(vo), clip_sound: clipSound,
+    };
   } finally {
     await fsp.rm(tmp, { recursive: true, force: true });
   }
 }
 
-const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/3gpp': '3gp', 'video/quicktime': 'mov' };
-const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp' };
+const EXT = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/3gpp': '3gp', 'video/quicktime': 'mov' };
+const TYPES = { mp3: 'audio/mpeg', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp' };
 
 /** Store uploaded bytes. Images are normalised to JPEG (Instagram only accepts JPEG). */
 async function store(buf, contentType) {
@@ -178,7 +242,7 @@ async function store(buf, contentType) {
   }
   const name = newName(ext);
   await fsp.writeFile(path.join(MEDIA_DIR, name), buf);
-  return { url: publicUrl(name), kind: 'video' };
+  return { url: publicUrl(name), kind: ct.startsWith('audio/') ? 'audio' : 'video' };
 }
 
 function readBody(req, limit = 100 * 1024 * 1024) {
