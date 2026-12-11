@@ -1,5 +1,9 @@
-# GrowthPilot: n8n (scheduler, webhooks, dashboard) + Postgres (posts, ads, leads).
-# Start: docker compose up -d --build     Dashboard: http://localhost:5678
+# GrowthPilot:
+#   caddy    - HTTPS for your domain: /media/* -> media service, everything else -> n8n
+#   n8n      - scheduler, WhatsApp webhook, dashboard (runs the GrowthPilot engine)
+#   media    - renders designs, carousels and reels; stores photos you send on WhatsApp
+#   postgres - posts, ads, leads, sales
+# Start: docker compose up -d --build     Dashboard: https://YOUR_DOMAIN (or http://localhost:5678)
 services:
   postgres:
     image: postgres:16-alpine
@@ -40,6 +44,38 @@ services:
       - ./.env:/data/growthpilot.env:ro
       - ./config/business.json:/data/business.json:ro
 
+  media:
+    build: ./media
+    restart: unless-stopped
+    environment:
+      # Instagram/Facebook download images and videos from this public address.
+      MEDIA_PUBLIC_URL: ${PUBLIC_URL:-http://localhost/}media
+    volumes:
+      - media_data:/data
+      # Optional background music for reels: put royalty-free .mp3 files in ./music
+      - ./music:/data/music:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      retries: 5
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [n8n, media]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
 volumes:
   pg_data:
   n8n_data:
+  media_data:
+  caddy_data:
+  caddy_config:

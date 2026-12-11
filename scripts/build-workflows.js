@@ -24,7 +24,8 @@ const workflows = [
   wf('gpSetupCheck0000', 'GrowthPilot 0 · Setup check (run manually)', [
     { parameters: {}, name: 'Run setup check', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0] },
     code('Check configuration', call('healthCheck'), [240, 0]),
-  ], link('Run setup check', 'Check configuration'), { errorWorkflow: false }),
+    code('Check Meta ads setup (validate only, nothing is spent)', call('checkAds'), [480, 0]),
+  ], { ...link('Run setup check', 'Check configuration'), ...link('Check configuration', 'Check Meta ads setup (validate only, nothing is spent)') }, { errorWorkflow: false }),
 
   wf('gpContentPlan000', 'GrowthPilot 1 · Content planner', [
     cron('Every day 07:00 and 18:00', '0 7,18 * * *', [0, 0]),
@@ -56,17 +57,19 @@ return [{ json: await gp.handleWhatsApp({ body: item.body, rawBody, signature: i
     ...link('Check verify token', 'Reply to Meta'),
   }),
 
-  wf('gpPublisher00000', 'GrowthPilot 3 · Publisher (every 5 min)', [
+  wf('gpPublisher00000', 'GrowthPilot 3 · Publisher (every 5 min) + results', [
     cron('Every 5 minutes', '*/5 * * * *', [0, 0]),
-    code('Publish due posts', call('publishDue'), [260, 0]),
-  ], link('Every 5 minutes', 'Publish due posts')),
+    code('Publish due posts (images, carousels, reels)', call('publishDue'), [260, 0]),
+    cron('Every 6 hours', '40 */6 * * *', [0, 240]),
+    code('Collect reach and engagement', call('refreshMetrics'), [260, 240]),
+  ], { ...link('Every 5 minutes', 'Publish due posts (images, carousels, reels)'), ...link('Every 6 hours', 'Collect reach and engagement') }),
 
-  wf('gpAdsManager0000', 'GrowthPilot 4 · Ads (weekly proposal + hourly guard)', [
+  wf('gpAdsManager0000', 'GrowthPilot 4 · Ads (weekly proposal + hourly guard, review, form leads)', [
     cron('Mondays 10:00', '0 10 * * 1', [0, 0]),
     code('Propose ad to owner', call('proposeCampaign'), [260, 0]),
     cron('Every hour', '15 * * * *', [0, 240]),
-    code('Check spend and pause bad ads', call('guardAds'), [260, 240]),
-  ], { ...link('Mondays 10:00', 'Propose ad to owner'), ...link('Every hour', 'Check spend and pause bad ads') }),
+    code('Results, review, pause losers, form leads', call('guardAds'), [260, 240]),
+  ], { ...link('Mondays 10:00', 'Propose ad to owner'), ...link('Every hour', 'Results, review, pause losers, form leads') }),
 
   wf('gpDailyReport000', 'GrowthPilot 5 · Daily report 21:00', [
     cron('Every day 21:00', '0 21 * * *', [0, 0]),

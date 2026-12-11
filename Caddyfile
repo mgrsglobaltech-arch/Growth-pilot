@@ -1,0 +1,16 @@
+# HTTPS reverse proxy. Caddy gets a free certificate for DOMAIN automatically
+# (point your domain's DNS A record at this server and open ports 80 + 443).
+{$DOMAIN} {
+	encode gzip
+
+	# Public media (designs, reels, your uploads) for Instagram/Facebook to download.
+	# Only files are exposed; the render endpoints stay internal.
+	handle /media/* {
+		reverse_proxy media:4100
+	}
+
+	# n8n: dashboard + WhatsApp webhook
+	handle {
+		reverse_proxy n8n:5678
+	}
+}

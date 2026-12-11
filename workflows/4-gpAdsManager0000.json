@@ -1,6 +1,6 @@
 {
   "id": "gpAdsManager0000",
-  "name": "GrowthPilot 4 · Ads (weekly proposal + hourly guard)",
+  "name": "GrowthPilot 4 · Ads (weekly proposal + hourly guard, review, form leads)",
   "nodes": [
     {
       "parameters": {
@@ -56,7 +56,7 @@
       "parameters": {
         "jsCode": "const gp = require('growthpilot');\nreturn [{ json: await gp.guardAds() }];"
       },
-      "name": "Check spend and pause bad ads",
+      "name": "Results, review, pause losers, form leads",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -81,7 +81,7 @@
       "main": [
         [
           {
-            "node": "Check spend and pause bad ads",
+            "node": "Results, review, pause losers, form leads",
             "type": "main",
             "index": 0
           }

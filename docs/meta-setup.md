@@ -16,7 +16,8 @@ Do this first. App review and WhatsApp number approval can take days to weeks.
 1. Business settings → *Users → System users* → Add (Admin).
 2. *Assign assets*: your Page (full control), Instagram account, Ad account, WhatsApp account, and the app.
 3. *Generate token* for the app with these permissions:
-   `pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, ads_management, ads_read, business_management, whatsapp_business_messaging, whatsapp_business_management`
+   `pages_show_list, pages_read_engagement, pages_manage_posts, pages_manage_ads, pages_manage_metadata, leads_retrieval, instagram_basic, instagram_content_publish, instagram_manage_insights, ads_management, ads_read, business_management, whatsapp_business_messaging, whatsapp_business_management`
+   (`leads_retrieval`, `pages_manage_ads` and `pages_manage_metadata` are needed for Instant Form lead ads.)
 4. Put it in `META_ACCESS_TOKEN`. System-user tokens don't expire unless you set an expiry.
 
 To use these permissions for your **own** business assets, the app can usually stay in development mode with you as admin. Serving other businesses requires **App Review** and **Business Verification**.
@@ -29,6 +30,7 @@ To use these permissions for your **own** business assets, the app can usually s
 | `META_AD_ACCOUNT_ID` | Ads Manager URL `act=...` → write as `act_123...` |
 | `WA_PHONE_NUMBER_ID` | WhatsApp → API setup |
 | `WA_BUSINESS_NUMBER` | the WhatsApp number customers message (digits with country code) |
+| `META_PIXEL_ID` (optional) | Events Manager → your Pixel → Settings. Only for `SALES` ads that send people to your website |
 
 ## 5. WhatsApp
 1. WhatsApp → API setup: add and verify your business phone number. It can't be in use in the normal WhatsApp app at the same time.
@@ -36,9 +38,12 @@ To use these permissions for your **own** business assets, the app can usually s
 3. Create the wake-up template (see [whatsapp-template.md](whatsapp-template.md)).
 4. Set `OWNER_WHATSAPP` to **your personal** number. This is the only number that can approve posts and budgets.
 
-## 6. HTTPS for the webhook
-Meta only calls HTTPS URLs. Any of these works:
-- A VPS with a domain and Caddy or Nginx as a reverse proxy to port 5678.
-- A Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:5678`).
+## 6. HTTPS (webhook and media)
+Meta only calls HTTPS URLs, and Instagram downloads your designs and reels from `PUBLIC_URL/media/...`.
+The included Caddy service handles both: set `DOMAIN` and `PUBLIC_URL` in `.env`, point the domain's DNS A record at the server, and open ports 80 and 443. Caddy gets the certificate automatically.
 
-Set `PUBLIC_URL` to that address.
+## 7. Ads extras
+- **Instant Forms** (`"lead_mode": "form"`): accept the Lead Ads terms for your Page (facebook.com/ads/leadgen/tos) and set `privacy_policy_url` in business.json. Meta requires a privacy policy for lead forms.
+- **Sales with a Pixel**: install the Meta Pixel (with a `Purchase` event) on your website, set `META_PIXEL_ID` and `website`. Without a Pixel, `SALES` ads bring WhatsApp chats and you record sales with `SOLD`.
+- **Special ad categories** (housing, employment, credit, politics): list them in `ads.special_ad_categories`, e.g. `["HOUSING"]`. Meta then restricts targeting; GrowthPilot applies the rules for you.
+- **Check before you spend:** send `CHECK ADS` on WhatsApp. It verifies token permissions, the ad account (status and currency), the Page–Instagram link, the Pixel, and has Meta validate a test campaign of each type, then deletes it.

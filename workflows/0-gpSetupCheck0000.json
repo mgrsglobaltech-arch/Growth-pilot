@@ -23,6 +23,18 @@
         240,
         0
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const gp = require('growthpilot');\nreturn [{ json: await gp.checkAds() }];"
+      },
+      "name": "Check Meta ads setup (validate only, nothing is spent)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
     }
   ],
   "connections": {
@@ -31,6 +43,17 @@
         [
           {
             "node": "Check configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check configuration": {
+      "main": [
+        [
+          {
+            "node": "Check Meta ads setup (validate only, nothing is spent)",
             "type": "main",
             "index": 0
           }

@@ -2,3 +2,5 @@ lib/node_modules
 .env
 config/business.json
 .git
+media/node_modules
+music

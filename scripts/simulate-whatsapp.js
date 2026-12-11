@@ -5,6 +5,9 @@
 //   node scripts/simulate-whatsapp.js "PLAN"                      (text from the owner)
 //   node scripts/simulate-whatsapp.js --button post:approve:1     (owner taps a button)
 //   node scripts/simulate-whatsapp.js --from 919812345678 "price?" (a customer/lead)
+//   node scripts/simulate-whatsapp.js --from 919812345678 --referral AD_ID "hi"  (lead clicked an ad)
+//   node scripts/simulate-whatsapp.js --image MEDIA_ID "caption"  (owner sends a photo; mock/test setups)
+//   node scripts/simulate-whatsapp.js --reply-to WAMID "SOLD 2500" (owner replies to a message)
 // Options: --url http://localhost:5678/webhook/whatsapp  --env .env
 const crypto = require('crypto');
 const fs = require('fs');
@@ -29,16 +32,23 @@ if (fs.existsSync(envPath)) {
 const url = opt('url', 'http://localhost:5678/webhook/whatsapp');
 const from = opt('from', String(env.OWNER_WHATSAPP || '').replace(/\D/g, ''));
 const button = opt('button', null);
+const image = opt('image', null);
+const referral = opt('referral', null);
+const replyTo = opt('reply-to', null);
 const text = args.join(' ');
-if (!from || (!button && !text)) {
+if (!from || (!button && !text && !image)) {
   console.error('Usage: node scripts/simulate-whatsapp.js [--from NUMBER] ("message" | --button ID)');
   process.exit(1);
 }
 
 const id = `wamid.sim${Date.now()}${Math.floor(Math.random() * 1e6)}`;
-const message = button
-  ? { id, from, timestamp: `${Math.floor(Date.now() / 1000)}`, type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: button, title: button } } }
-  : { id, from, timestamp: `${Math.floor(Date.now() / 1000)}`, type: 'text', text: { body: text } };
+const ts = `${Math.floor(Date.now() / 1000)}`;
+let message;
+if (button) message = { id, from, timestamp: ts, type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: button, title: button } } };
+else if (image) message = { id, from, timestamp: ts, type: 'image', image: { id: image, mime_type: 'image/jpeg', ...(text ? { caption: text } : {}) } };
+else message = { id, from, timestamp: ts, type: 'text', text: { body: text } };
+if (referral) message.referral = { source_type: 'ad', source_id: referral, ctwa_clid: `sim${Date.now()}` };
+if (replyTo) message.context = { id: replyTo };
 const body = JSON.stringify({
   object: 'whatsapp_business_account',
   entry: [{ id: 'sim', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', contacts: [{ wa_id: from, profile: { name: 'Simulator' } }], messages: [message] } }] }],

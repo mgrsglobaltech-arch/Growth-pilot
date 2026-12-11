@@ -4,9 +4,17 @@
   "description": "Family restaurant known for Hyderabadi dum biryani, kebabs and weekend family platters.",
   "city": "Hyderabad",
   "country": "IN",
-  "location": { "lat": 17.4126, "lng": 78.4482, "radius_km": 8 },
+  "location": {
+    "lat": 17.4126,
+    "lng": 78.4482,
+    "radius_km": 8
+  },
   "timezone": "Asia/Kolkata",
-  "languages": ["English", "Telugu", "Hindi"],
+  "languages": [
+    "English",
+    "Telugu",
+    "Hindi"
+  ],
   "tone": "warm, fun and local, like a friendly neighbourhood restaurant",
   "audience": "Families, office groups and young professionals within 8 km who order food 1-3 times a week",
   "offers": [
@@ -14,24 +22,91 @@
     "Free delivery within 5 km on orders above Rs 499",
     "Weekday lunch combo - Rs 199 (12-3 pm)"
   ],
-  "usp": ["Slow-cooked dum biryani", "Open till midnight", "4.5 stars on Google (1,200+ reviews)"],
-  "website": "",
-  "faq": [
-    { "q": "Timings", "a": "11 am to 12 midnight, all days" },
-    { "q": "Address", "a": "Road No. 36, Jubilee Hills, Hyderabad" },
-    { "q": "Delivery", "a": "Free within 5 km above Rs 499; also on Swiggy and Zomato" },
-    { "q": "Table booking", "a": "Message us on WhatsApp with date, time and number of people" }
+  "usp": [
+    "Slow-cooked dum biryani",
+    "Open till midnight",
+    "4.5 stars on Google (1,200+ reviews)"
   ],
-  "hashtags": ["#SpiceRouteKitchen", "#HyderabadFood"],
-  "banned_topics": ["politics", "religion debates", "tragedies or disasters", "competitor names", "health claims"],
-  "posting_times": ["12:30", "19:00"],
+  "website": "",
+  "privacy_policy_url": "",
+  "faq": [
+    {
+      "q": "Timings",
+      "a": "11 am to 12 midnight, all days"
+    },
+    {
+      "q": "Address",
+      "a": "Road No. 36, Jubilee Hills, Hyderabad"
+    },
+    {
+      "q": "Delivery",
+      "a": "Free within 5 km above Rs 499; also on Swiggy and Zomato"
+    },
+    {
+      "q": "Table booking",
+      "a": "Message us on WhatsApp with date, time and number of people"
+    }
+  ],
+  "hashtags": [
+    "#SpiceRouteKitchen",
+    "#HyderabadFood"
+  ],
+  "banned_topics": [
+    "politics",
+    "religion debates",
+    "tragedies or disasters",
+    "competitor names",
+    "health claims"
+  ],
+  "posting_times": [
+    "12:30",
+    "19:00"
+  ],
+  "auto_posting_times": false,
+  "content_mix": {
+    "reel": 3,
+    "carousel": 2,
+    "image": 2
+  },
+  "events": [
+    {
+      "date": "12-24",
+      "name": "Christmas Eve family dinner special"
+    },
+    {
+      "date": "2026-12-31",
+      "name": "New Year's Eve: open till 2 am"
+    }
+  ],
+  "brand": {
+    "primary": "#7A1E1E",
+    "secondary": "#F2B01E",
+    "dark": "#1E1410",
+    "light": "#FFF8EE",
+    "font": "Inter",
+    "logo_url": "",
+    "whatsapp": "+91 90000 12345",
+    "handle": "@spiceroutekitchen"
+  },
   "auto_approve_posts": false,
   "lead_autoreply": true,
   "photo_library": [
-    { "url": "https://example.com/photos/biryani.jpg", "description": "Close-up of chicken dum biryani in a clay pot" },
-    { "url": "https://example.com/photos/family-platter.jpg", "description": "Family platter with kebabs, biryani and drinks" },
-    { "url": "https://example.com/photos/interior.jpg", "description": "Restaurant interior at night, warm lights" },
-    { "url": "https://example.com/photos/chef.jpg", "description": "Chef sealing the biryani pot with dough (dum)" }
+    {
+      "url": "https://example.com/photos/biryani.jpg",
+      "description": "Close-up of chicken dum biryani in a clay pot"
+    },
+    {
+      "url": "https://example.com/photos/family-platter.jpg",
+      "description": "Family platter with kebabs, biryani and drinks"
+    },
+    {
+      "url": "https://example.com/photos/interior.jpg",
+      "description": "Restaurant interior at night, warm lights"
+    },
+    {
+      "url": "https://example.com/photos/chef.jpg",
+      "description": "Chef sealing the biryani pot with dough (dum)"
+    }
   ],
   "ads": {
     "enabled": true,
@@ -43,6 +118,12 @@
     "max_days": 7,
     "age_min": 21,
     "age_max": 55,
-    "special_ad_categories": []
+    "special_ad_categories": [],
+    "default_type": "leads",
+    "lead_mode": "whatsapp",
+    "max_cost_per_sale": 400,
+    "target_roas": 3,
+    "advantage_audience": false,
+    "scale_step": 0.2
   }
 }

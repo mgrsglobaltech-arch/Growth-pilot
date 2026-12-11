@@ -1,0 +1,9 @@
+{
+  "name": "growthpilot-media",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Renders branded images, carousels and reels for GrowthPilot and serves them publicly",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "playwright": "1.63.0" }
+}
