@@ -1,0 +1,121 @@
+{
+  "id": "gpWhatsAppInbox0",
+  "name": "GrowthPilot 2 · WhatsApp inbox (approvals, commands, leads)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "name": "WhatsApp message in",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "growthpilot-whatsapp-post"
+    },
+    {
+      "parameters": {
+        "jsCode": "const gp = require('growthpilot');\nconst item = $input.first().json;\nlet rawBody = null;\ntry { rawBody = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) {}\nreturn [{ json: await gp.handleWhatsApp({ body: item.body, rawBody, signature: item.headers['x-hub-signature-256'] }) }];"
+      },
+      "name": "Handle message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Meta verification (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "webhookId": "growthpilot-whatsapp-get"
+    },
+    {
+      "parameters": {
+        "jsCode": "const gp = require('growthpilot');\nreturn [{ json: await gp.verifyWhatsApp($input.first().json.query) }];"
+      },
+      "name": "Check verify token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "name": "Reply to Meta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "WhatsApp message in": {
+      "main": [
+        [
+          {
+            "node": "Handle message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meta verification (GET)": {
+      "main": [
+        [
+          {
+            "node": "Check verify token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check verify token": {
+      "main": [
+        [
+          {
+            "node": "Reply to Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "gpErrorAlert0000"
+  },
+  "tags": []
+}

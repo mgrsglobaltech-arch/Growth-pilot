@@ -1,0 +1,12 @@
+{
+  "name": "growthpilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GrowthPilot engine: AI content, Meta publishing, WhatsApp approvals and ad guardrails (used from n8n Code nodes)",
+  "main": "index.js",
+  "scripts": { "test": "node --test --test-concurrency=1 test/*.test.js" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "pg": "^8.13.0"
+  }
+}

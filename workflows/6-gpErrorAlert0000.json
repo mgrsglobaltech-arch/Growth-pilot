@@ -1,0 +1,47 @@
+{
+  "id": "gpErrorAlert0000",
+  "name": "GrowthPilot 6 · Error alert to owner",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "When a GrowthPilot job fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const gp = require('growthpilot');\nconst e = $input.first().json;\nconst msg = (e.workflow?.name || 'A job') + ' failed: ' + (e.execution?.error?.message || 'unknown error');\nreturn [{ json: await gp.alertOwner(msg) }];"
+      },
+      "name": "WhatsApp the owner",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When a GrowthPilot job fails": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp the owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all"
+  },
+  "tags": []
+}

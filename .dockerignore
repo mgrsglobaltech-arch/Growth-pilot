@@ -1,0 +1,4 @@
+lib/node_modules
+.env
+config/business.json
+.git

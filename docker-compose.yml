@@ -1,0 +1,45 @@
+# GrowthPilot: n8n (scheduler, webhooks, dashboard) + Postgres (posts, ads, leads).
+# Start: docker compose up -d --build     Dashboard: http://localhost:5678
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: growthpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: growthpilot
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U growthpilot"]
+      interval: 5s
+      retries: 10
+
+  n8n:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "5678:5678"
+    environment:
+      GENERIC_TIMEZONE: ${TZ:-Asia/Kolkata}
+      TZ: ${TZ:-Asia/Kolkata}
+      WEBHOOK_URL: ${PUBLIC_URL:-http://localhost:5678/}
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
+      NODE_FUNCTION_ALLOW_EXTERNAL: growthpilot
+      N8N_RUNNERS_TASK_TIMEOUT: "900"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"
+      GP_REIMPORT_WORKFLOWS: ${GP_REIMPORT_WORKFLOWS:-false}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      # The engine reads its settings from these two files (n8n hides env vars from code).
+      - ./.env:/data/growthpilot.env:ro
+      - ./config/business.json:/data/business.json:ro
+
+volumes:
+  pg_data:
+  n8n_data:
