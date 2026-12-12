@@ -26,7 +26,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678" # local only; the public goes through Caddy (HTTPS)
     environment:
       GENERIC_TIMEZONE: ${TZ:-Asia/Kolkata}
       TZ: ${TZ:-Asia/Kolkata}
