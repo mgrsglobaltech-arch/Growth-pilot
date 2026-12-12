@@ -40,6 +40,8 @@ You can also send any idea as a message (for example "post about our new mango l
 
 ## Quick start
 
+Testing on a Mac first? See [docs/run-on-mac.md](docs/run-on-mac.md).
+
 You need: a server with Docker (a VPS with 2 vCPU / 4 GB RAM is comfortable for reels), a domain pointing at it, a Claude API key, and the Meta accounts described in [docs/meta-setup.md](docs/meta-setup.md).
 
 1. Copy the settings files:
