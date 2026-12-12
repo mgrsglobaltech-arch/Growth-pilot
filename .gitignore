@@ -3,3 +3,5 @@ node_modules/
 config/business.json
 music/*
 !music/README.md
+cloudflared
+cloudflared.tgz
