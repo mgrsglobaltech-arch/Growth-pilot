@@ -24,8 +24,11 @@ fs.mkdirSync(MEDIA_DIR, { recursive: true });
 let browserPromise = null;
 function browser() {
   if (!browserPromise) {
-    const { chromium } = require('playwright');
-    browserPromise = chromium.launch({ args: ['--no-sandbox', '--font-render-hinting=none'] })
+    const { chromium } = require('playwright-core');
+    browserPromise = chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH || undefined,
+      args: ['--no-sandbox', '--font-render-hinting=none', '--disable-dev-shm-usage'],
+    })
       .then((b) => { b.on('disconnected', () => { browserPromise = null; }); return b; })
       .catch((e) => { browserPromise = null; throw e; });
   }
