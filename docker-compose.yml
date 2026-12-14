@@ -40,9 +40,10 @@ services:
       GP_REIMPORT_WORKFLOWS: ${GP_REIMPORT_WORKFLOWS:-false}
     volumes:
       - n8n_data:/home/node/.n8n
-      # The engine reads its settings from these two files (n8n hides env vars from code).
-      - ./.env:/data/growthpilot.env:ro
-      - ./config/business.json:/data/business.json:ro
+      # The engine reads .env and config/business.json from this folder (n8n hides env vars
+      # from code). The whole folder is shared, not the single files, so edits saved by any
+      # editor (TextEdit, VS Code...) are seen right away, also on Mac and Windows.
+      - ./:/gp:ro
 
   media:
     build: ./media
