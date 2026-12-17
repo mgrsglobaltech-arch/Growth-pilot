@@ -5,3 +5,5 @@ music/*
 !music/README.md
 cloudflared
 cloudflared.tgz
+ngrok
+ngrok.zip

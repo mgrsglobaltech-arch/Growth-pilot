@@ -11,7 +11,8 @@ if [ ! -f "$MARKER" ] || [ "$GP_REIMPORT_WORKFLOWS" = "true" ]; then
   for id in gpErrorAlert0000 gpContentPlan000 gpWhatsAppInbox0 gpPublisher00000 gpAdsManager0000 gpDailyReport000; do
     if [ "${MAJOR:-2}" -ge 2 ] 2>/dev/null; then
       n8n publish:workflow --id="$id"
-    else
+    elif [ "$id" != "gpErrorAlert0000" ]; then
+      # n8n 1.x can't activate an Error Trigger workflow; it runs as the error workflow anyway.
       n8n update:workflow --id="$id" --active=true
     fi
   done
