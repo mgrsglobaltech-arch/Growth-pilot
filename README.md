@@ -126,6 +126,8 @@ With `GEMINI_API_KEY` (and `ELEVENLABS_API_KEY` + a voice id for voiceovers) in 
 | `REPORT` | today's numbers |
 | `AI` | premium AI spend this month (video clips, retouched photos, voiceovers) and the cap |
 | `CANCEL 12` / `RETRY 12` | cancel a scheduled post / retry a failed one |
+| `MOVE 12 3pm` / `MOVE 12 tomorrow 10am` | change when post #12 goes out (your time zone) |
+| `NOW 12` | publish approved post #12 within 5 minutes |
 | `HELP` | the command list |
 
 ## Safety built in
