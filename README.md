@@ -112,11 +112,12 @@ With `GEMINI_API_KEY` (and `ELEVENLABS_API_KEY` + a voice id for voiceovers) in 
 
 You don't need to remember commands or post numbers:
 
-- **Send "Hi" or "Menu"** for a tap menu: make posts, what's scheduled, today's numbers, leads and sales, get leads, boost, pause ads.
+- **Send "Hi" or "Menu"** for a tap menu: make posts, what's scheduled, customer chats, today's numbers, leads and sales, get leads, boost, pause ads.
 - **Just type what you want**, e.g. "make a post about our AI voice agent for clinics", "move today's evening post to 8pm", "cancel the staffing post", "how many leads this week". GrowthPilot works out which post you mean from its day, time and topic; if two posts could match, it asks you to tap the right one. Cancelling asks for a tap to confirm, and ads still need your budget approval.
 - **Swipe-reply to any message about a post** and type a time ("3pm", "tomorrow 11am"), "now", "cancel", "approve", or the change you want ("make it shorter").
 - **Every post card** has ✅ Approve · 🕒 Change time · ⋯ More (edit, post now, skip). Change time opens a list of times, or type your own.
 - **"Live now" messages** with the Facebook and Instagram links after each post goes out.
+- **Answer customers from your business number.** When a new customer writes, you get one message with what they wrote and what the AI replied (and another if they turn into a hot lead). **Swipe-reply to it** and type your answer: GrowthPilot sends it to the customer from the business number. The AI then stays quiet in that chat for 12 hours and passes their messages to you; tap **🤖 Let AI reply** to hand back, or **✋ I'll take over** to step in first. **Customer chats** in the menu (or send `CHATS`) lists recent chats; tap one to read it and reply. WhatsApp only allows these replies within 24 hours of the customer's last message.
 - **Morning briefing** at 9:00 (until noon, once a day): today's posts, yesterday's posts/leads/sales, and **Approve all**. Set `"briefing_time": "08:30"` or `"morning_briefing": false` in business.json.
 
 Short commands still work:
@@ -131,6 +132,7 @@ Short commands still work:
 | `BOOST` | promote your best recent post (keeps its likes and comments) |
 | `LEADS` | ad that brings WhatsApp chats (or Instant Form leads, see `lead_mode`) |
 | `SALES` | ad optimised for purchases (website + Pixel) or WhatsApp chats |
+| `CHATS` | recent customer chats; tap one to read it and reply |
 | `SOLD 2500` | reply to a lead alert when that customer buys (or `SOLD 2500 98xxxxxxxx`) |
 | `RESULTS` | leads, sales, cost per sale and return on ad spend (30 days) |
 | `CHECK ADS` | checks your Meta setup and has Meta validate a test campaign of each type; nothing goes live |

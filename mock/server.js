@@ -65,7 +65,7 @@ function createMock() {
         ],
       };
     } else if (props.includes('reply')) {
-      const hot = /price|order|book/i.test(prompt);
+      const hot = state.leadHot ?? /price|order|book/i.test(prompt);
       out = { reply: 'Hi! Our family biryani is ₹599. Shall I take your order?', qualified: hot, needs_human: false, summary: 'Asked about biryani price' };
     } else if (props.includes('caption')) {
       out = { caption: 'Shorter mock caption. WhatsApp us!', hashtags: ['biryani'], why: 'Made it shorter', ...specFor('image') };
@@ -85,6 +85,9 @@ function createMock() {
     const validateOnly = (body.execution_options || []).includes('validate_only');
     if (method === 'POST' && edge === 'messages') {
       if (state.ownerWindowClosed && body.to === state.ownerWa && body.type !== 'template') {
+        return [400, { error: { message: 'Re-engagement message', code: 131047 } }];
+      }
+      if ((state.closedWindows || []).includes(body.to) && body.type !== 'template') {
         return [400, { error: { message: 'Re-engagement message', code: 131047 } }];
       }
       return [200, { messaging_product: 'whatsapp', messages: [{ id: nextId('wamid') }] }];
