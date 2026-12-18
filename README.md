@@ -43,6 +43,7 @@ You can also send any idea as a message (for example "post about our new mango l
 Testing on a Mac first? See [docs/run-on-mac.md](docs/run-on-mac.md).
 Running it 24/7 on a cloud server (and moving over from a Mac)? See [docs/run-on-server.md](docs/run-on-server.md).
 Keeping your number on the WhatsApp Business app while GrowthPilot answers on it? See [docs/connect-whatsapp.md](docs/connect-whatsapp.md).
+Applying for Meta App Review (needed to serve other businesses)? See [docs/meta-app-review.md](docs/meta-app-review.md).
 
 You need: a server with Docker (a VPS with 2 vCPU / 4 GB RAM is comfortable for reels), a domain pointing at it, a Claude API key, and the Meta accounts described in [docs/meta-setup.md](docs/meta-setup.md).
 
