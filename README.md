@@ -42,6 +42,7 @@ You can also send any idea as a message (for example "post about our new mango l
 
 Testing on a Mac first? See [docs/run-on-mac.md](docs/run-on-mac.md).
 Running it 24/7 on a cloud server (and moving over from a Mac)? See [docs/run-on-server.md](docs/run-on-server.md).
+Keeping your number on the WhatsApp Business app while GrowthPilot answers on it? See [docs/connect-whatsapp.md](docs/connect-whatsapp.md).
 
 You need: a server with Docker (a VPS with 2 vCPU / 4 GB RAM is comfortable for reels), a domain pointing at it, a Claude API key, and the Meta accounts described in [docs/meta-setup.md](docs/meta-setup.md).
 
@@ -133,6 +134,7 @@ Short commands still work:
 | `LEADS` | ad that brings WhatsApp chats (or Instant Form leads, see `lead_mode`) |
 | `SALES` | ad optimised for purchases (website + Pixel) or WhatsApp chats |
 | `CHATS` | recent customer chats; tap one to read it and reply |
+| `CONNECT` | link to connect a WhatsApp Business app number, see [docs/connect-whatsapp.md](docs/connect-whatsapp.md) |
 | `SOLD 2500` | reply to a lead alert when that customer buys (or `SOLD 2500 98xxxxxxxx`) |
 | `RESULTS` | leads, sales, cost per sale and return on ad spend (30 days) |
 | `CHECK ADS` | checks your Meta setup and has Meta validate a test campaign of each type; nothing goes live |

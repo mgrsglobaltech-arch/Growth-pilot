@@ -92,6 +92,15 @@ function createMock() {
       }
       return [200, { messaging_product: 'whatsapp', messages: [{ id: nextId('wamid') }] }];
     }
+    if (method === 'GET' && id === 'oauth' && edge === 'access_token') {
+      return query.code === 'good_code' ? [200, { access_token: 'mock_business_token', token_type: 'bearer' }] : [400, { error: { message: 'Invalid verification code format.', code: 100 } }];
+    }
+    if (method === 'POST' && edge === 'subscribed_apps') return [200, { success: true }];
+    if (method === 'POST' && edge === 'smb_app_data') return [200, { success: true }];
+    if (method === 'POST' && edge === 'register') return [200, { success: true }];
+    if (method === 'GET' && !edge && String(query.fields).startsWith('display_phone_number')) {
+      return [200, { id, display_phone_number: '+91 90190 86169', verified_name: 'MGRS Global' }];
+    }
     if (method === 'GET' && !id && query.ids) {
       const ids = query.ids.split(',');
       return [200, Object.fromEntries(ids.map((x, i) => [x, state.rejectAds && i === 0

@@ -1,0 +1,158 @@
+{
+  "id": "gpConnect0000000",
+  "name": "GrowthPilot 7 · Connect WhatsApp page",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "errorWorkflow": "gpErrorAlert0000"
+  },
+  "tags": [],
+  "nodes": [
+    {
+      "parameters": {
+        "path": "connect",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Connect page (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "growthpilot-connect-get"
+    },
+    {
+      "parameters": {
+        "jsCode": "const gp = require('growthpilot');\nreturn [{ json: await gp.connectPage($input.first().json.query) }];"
+      },
+      "name": "Build page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Send page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "connect",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Signup finished (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        240
+      ],
+      "webhookId": "growthpilot-connect-post"
+    },
+    {
+      "parameters": {
+        "jsCode": "const gp = require('growthpilot');\nlet out;\ntry { out = await gp.finishConnect($input.first().json.body); }\ncatch (e) { out = { status: 500, ok: false, message: 'Something went wrong: ' + e.message }; }\nconst { status, ok, message } = out;\nreturn [{ json: { status: status || 200, body: { ok, message } } }];"
+      },
+      "name": "Finish connection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "name": "Send result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Connect page (GET)": {
+      "main": [
+        [
+          {
+            "node": "Build page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build page": {
+      "main": [
+        [
+          {
+            "node": "Send page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signup finished (POST)": {
+      "main": [
+        [
+          {
+            "node": "Finish connection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish connection": {
+      "main": [
+        [
+          {
+            "node": "Send result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
