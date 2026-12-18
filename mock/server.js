@@ -48,6 +48,8 @@ function createMock() {
           why: 'Weekends drive the most orders.',
         })),
       };
+    } else if (props.includes('intent')) {
+      out = { intent: 'new_post', post_ids: [], when: '', instruction: '', answer: '', ...(state.intent || {}) };
     } else if (props.includes('ok') && props.includes('fixed')) {
       const ok = state.qaOk !== false;
       out = { ok, issues: ok ? [] : ['Headline is cut off'], fixed: specFor(/\\?"format\\?":\\?"(\w+)/.exec(prompt)?.[1] || 'image') };

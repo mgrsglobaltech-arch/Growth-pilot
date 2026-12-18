@@ -107,11 +107,22 @@ With `GEMINI_API_KEY` (and `ELEVENLABS_API_KEY` + a voice id for voiceovers) in 
 - Gemini API: sign in at Google AI Studio (aistudio.google.com) → *Get API key*. Veo and the image models need billing enabled on the Google Cloud project behind the key.
 - ElevenLabs: elevenlabs.io → *Developers* → *API keys*. Choose a voice in the Voice Library, add it to *My voices* and copy its voice id into `ELEVENLABS_VOICE_ID`. A paid plan is needed for commercial use.
 
-## WhatsApp commands (from the owner's number)
+## Using GrowthPilot on WhatsApp (from the owner's number)
+
+You don't need to remember commands or post numbers:
+
+- **Send "Hi" or "Menu"** for a tap menu: make posts, what's scheduled, today's numbers, leads and sales, get leads, boost, pause ads.
+- **Just type what you want**, e.g. "make a post about our AI voice agent for clinics", "move today's evening post to 8pm", "cancel the staffing post", "how many leads this week". GrowthPilot works out which post you mean from its day, time and topic; if two posts could match, it asks you to tap the right one. Cancelling asks for a tap to confirm, and ads still need your budget approval.
+- **Swipe-reply to any message about a post** and type a time ("3pm", "tomorrow 11am"), "now", "cancel", "approve", or the change you want ("make it shorter").
+- **Every post card** has ✅ Approve · 🕒 Change time · ⋯ More (edit, post now, skip). Change time opens a list of times, or type your own.
+- **"Live now" messages** with the Facebook and Instagram links after each post goes out.
+- **Morning briefing** at 9:00 (until noon, once a day): today's posts, yesterday's posts/leads/sales, and **Approve all**. Set `"briefing_time": "08:30"` or `"morning_briefing": false` in business.json.
+
+Short commands still work:
 
 | Send | What happens |
 |---|---|
-| any idea (8+ characters) | a post is written from it and sent to you for approval |
+| an idea | a post is written from it and sent to you for approval |
 | `PLAN` | plan the next posts now |
 | `STATUS` | what's waiting for approval, scheduled, and running |
 | 📸 a photo or video | saved to your media library; **with a caption** it becomes a post right away |
@@ -128,7 +139,8 @@ With `GEMINI_API_KEY` (and `ELEVENLABS_API_KEY` + a voice id for voiceovers) in 
 | `CANCEL 12` / `RETRY 12` | cancel a scheduled post / retry a failed one |
 | `MOVE 12 3pm` / `MOVE 12 tomorrow 10am` | change when post #12 goes out (your time zone) |
 | `NOW 12` | publish approved post #12 within 5 minutes |
-| `HELP` | the command list |
+| `APPROVE ALL` | approve every post waiting for approval |
+| `HELP` | how to use GrowthPilot; `MENU` or `Hi` for the tap menu |
 
 ## Safety built in
 
