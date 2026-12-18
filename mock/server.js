@@ -96,10 +96,15 @@ function createMock() {
       return query.code === 'good_code' ? [200, { access_token: 'mock_business_token', token_type: 'bearer' }] : [400, { error: { message: 'Invalid verification code format.', code: 100 } }];
     }
     if (method === 'POST' && edge === 'subscribed_apps') return [200, { success: true }];
+    if (method === 'GET' && edge === 'subscribed_apps') return [200, { data: [{ whatsapp_business_api_data: { id: 'app1', name: 'GrowthPilot' } }] }];
+    if (method === 'GET' && edge === 'message_templates') {
+      return [200, { data: [{ name: 'gp_updates_waiting', status: 'APPROVED', category: 'UTILITY', language: 'en' }, { name: 'old_promo', status: 'REJECTED', category: 'MARKETING', language: 'en' }] }];
+    }
     if (method === 'POST' && edge === 'smb_app_data') return [200, { success: true }];
     if (method === 'POST' && edge === 'register') return [200, { success: true }];
     if (method === 'GET' && !edge && String(query.fields).startsWith('display_phone_number')) {
-      return [200, { id, display_phone_number: '+91 90190 86169', verified_name: 'MGRS Global' }];
+      if (String(query.fields).includes('is_on_biz_app') && state.noBizAppField) return [400, { error: { message: 'Tried accessing nonexisting field (is_on_biz_app)', code: 100 } }];
+      return [200, { id, display_phone_number: '+91 90190 86169', verified_name: 'MGRS Global', quality_rating: 'GREEN', name_status: 'APPROVED', code_verification_status: 'VERIFIED', platform_type: 'CLOUD_API', throughput: { level: 'STANDARD' } }];
     }
     if (method === 'GET' && !id && query.ids) {
       const ids = query.ids.split(',');
