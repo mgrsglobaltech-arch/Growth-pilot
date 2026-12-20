@@ -200,6 +200,6 @@ node scripts/simulate-whatsapp.js --from 919812345678 --referral AD_ID "hi, saw 
 - Best posting times are learned from your own results only when `auto_posting_times` is on and there is enough history.
 - Sales from WhatsApp chats are counted from your `SOLD` replies; GrowthPilot does not yet send them back to Meta (Conversions API), so Meta optimises for chats, not purchases, in WhatsApp sales ads.
 - Facebook, Instagram and Meta ads only. TikTok, Google Ads and LinkedIn are not supported yet.
-- One business per installation. Running many client businesses (SaaS) needs the multi-tenant product (Option B).
-- **Licensing:** n8n's Sustainable Use License allows using it for your own business, but not selling it as a hosted service to others. That's why Option B moves to code you own.
+- Several businesses per installation is in progress: the database keeps each business's data apart and the engine can run them all (see [docs/phase1-multi-tenant.md](docs/phase1-multi-tenant.md)). Sign-up pages, billing and the admin panel come next ([docs/multi-client-plan.md](docs/multi-client-plan.md)).
+- **Licensing:** n8n's Sustainable Use License allows using it for your own business, but not selling it as a hosted service to others. That's why the engine now has its own server and scheduler (`lib/server.js`), which replace n8n for the multi-client product.
 - Meta changes its API fields from time to time (this build targets Graph API v27.0). Run `CHECK ADS` first: it has Meta validate every campaign type without spending. Then test with a small budget. If Meta rejects a field, the error text is sent to you on WhatsApp.

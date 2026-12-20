@@ -9,8 +9,8 @@
 		reverse_proxy media:4100
 	}
 
-	# n8n: dashboard + WhatsApp webhook
+	# n8n (dashboard + WhatsApp webhook), or the engine after switching (APP_UPSTREAM=engine:5678)
 	handle {
-		reverse_proxy n8n:5678
+		reverse_proxy {$APP_UPSTREAM:n8n:5678}
 	}
 }

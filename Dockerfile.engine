@@ -1,0 +1,13 @@
+# GrowthPilot engine on its own (server.js: webhooks + scheduler), without n8n.
+# Used by the "engine" service in docker-compose.yml; see docs/phase1-multi-tenant.md.
+FROM node:22-bookworm-slim
+WORKDIR /app/lib
+COPY lib/package.json lib/package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY lib/ ./
+RUN rm -rf test
+ENV NODE_ENV=production PORT=5678 GP_ENV_FILE=/gp/.env BUSINESS_PROFILE_PATH=/gp/config/business.json
+USER node
+EXPOSE 5678
+HEALTHCHECK --interval=30s --timeout=5s --retries=5 CMD ["node", "-e", "fetch('http://127.0.0.1:5678/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+CMD ["node", "server.js"]

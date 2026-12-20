@@ -1,6 +1,8 @@
 # GrowthPilot:
-#   caddy    - HTTPS for your domain: /media/* -> media service, everything else -> n8n
+#   caddy    - HTTPS for your domain: /media/* -> media service, everything else -> n8n (or the engine)
 #   n8n      - scheduler, WhatsApp webhook, dashboard (runs the GrowthPilot engine)
+#   engine   - the engine's own server + scheduler, for many businesses (optional; replaces n8n,
+#              see docs/phase1-multi-tenant.md). Starts only with COMPOSE_PROFILES=engine.
 #   media    - renders designs, carousels and reels; stores photos you send on WhatsApp
 #   postgres - posts, ads, leads, sales
 # Start: docker compose up -d --build     Dashboard: https://YOUR_DOMAIN (or http://localhost:5678)
@@ -22,6 +24,9 @@ services:
   n8n:
     build: .
     restart: unless-stopped
+    # After switching to the engine, set N8N_REPLICAS=0 in .env so n8n no longer starts.
+    deploy:
+      replicas: ${N8N_REPLICAS:-1}
     depends_on:
       postgres:
         condition: service_healthy
@@ -45,6 +50,25 @@ services:
       # editor (TextEdit, VS Code...) are seen right away, also on Mac and Windows.
       - ./:/gp:ro
 
+  engine:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+    profiles: ["engine"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Kolkata}
+      # on = runs the schedules; dry = only logs what it would run (to compare with n8n); off = webhooks only
+      GP_SCHEDULER: ${GP_SCHEDULER:-dry}
+    ports:
+      - "127.0.0.1:5679:5678" # local only, for checks; the public goes through Caddy
+    volumes:
+      # Reads .env and config/business.json from the project folder, like n8n does.
+      - ./:/gp:ro
+
   media:
     build: ./media
     restart: unless-stopped
@@ -63,12 +87,14 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    depends_on: [n8n, media]
+    depends_on: [media]
     ports:
       - "80:80"
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN:-localhost}
+      # Where the webhooks go: n8n:5678 (default) or engine:5678 after switching.
+      APP_UPSTREAM: ${APP_UPSTREAM:-n8n:5678}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
