@@ -5,7 +5,10 @@ WhatsApp only lets a business send normal messages within 24 hours of the person
 GrowthPilot sends at most one template every 6 hours.
 
 ## Create it
-WhatsApp Manager → *Message templates* → *Create template*
+
+**Easiest:** with `WA_BUSINESS_ACCOUNT_ID` set in `.env`, send `TEMPLATE` to GrowthPilot on WhatsApp. It creates the template below in your WhatsApp account and tells you its status (`WA STATUS` shows when it's approved).
+
+**By hand:** WhatsApp Manager → *Message templates* → *Create template*
 
 - **Category:** Utility
 - **Name:** `gp_updates_waiting` (must equal `WA_WAKEUP_TEMPLATE`)

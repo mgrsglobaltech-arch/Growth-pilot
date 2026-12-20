@@ -136,6 +136,7 @@ Short commands still work:
 | `SALES` | ad optimised for purchases (website + Pixel) or WhatsApp chats |
 | `CHATS` | recent customer chats; tap one to read it and reply |
 | `WA STATUS` | your WhatsApp number's quality, display name, webhook link and template approvals |
+| `TEMPLATE` | creates the wake-up template in your WhatsApp account if it's missing (`TEMPLATE NEW` makes a fresh copy) |
 | `CONNECT` | link to connect a WhatsApp Business app number, see [docs/connect-whatsapp.md](docs/connect-whatsapp.md) |
 | `SOLD 2500` | reply to a lead alert when that customer buys (or `SOLD 2500 98xxxxxxxx`) |
 | `RESULTS` | leads, sales, cost per sale and return on ad spend (30 days) |

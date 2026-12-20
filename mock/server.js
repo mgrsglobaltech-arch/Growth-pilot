@@ -97,6 +97,10 @@ function createMock() {
     }
     if (method === 'POST' && edge === 'subscribed_apps') return [200, { success: true }];
     if (method === 'GET' && edge === 'subscribed_apps') return [200, { data: [{ whatsapp_business_api_data: { id: 'app1', name: 'GrowthPilot' } }] }];
+    if (method === 'POST' && edge === 'message_templates') {
+      state.createdTemplates = [...(state.createdTemplates || []), body];
+      return [200, { id: nextId('tmpl'), status: 'PENDING', category: body.category }];
+    }
     if (method === 'GET' && edge === 'message_templates') {
       return [200, { data: [{ name: 'gp_updates_waiting', status: 'APPROVED', category: 'UTILITY', language: 'en' }, { name: 'old_promo', status: 'REJECTED', category: 'MARKETING', language: 'en' }] }];
     }

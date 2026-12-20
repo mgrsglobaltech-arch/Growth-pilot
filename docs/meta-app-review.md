@@ -48,13 +48,17 @@ Meta changes the review forms and the rules for which permissions need which; th
 
 **How will your app use this permission?**
 
-> GrowthPilot uses this permission to connect a business's WhatsApp number to the app and keep it working. When a business connects through Embedded Signup, the app reads the phone number's details (display number, verified name), subscribes the app to the WhatsApp Business Account so it receives the business's message webhooks, registers numbers that are new to the API, and, for numbers that stay on the WhatsApp Business app, requests the one-time contacts and chat-history sync that the business agreed to share. The app also reads the number's quality rating and display-name status, checks that the app is subscribed to the account's webhooks, and lists the business's message templates with their approval status, so the owner can see on WhatsApp (command WA STATUS) whether messages can be delivered.
+> GrowthPilot uses this permission to connect a business's WhatsApp number to the app and keep it working. When a business connects through Embedded Signup, the app reads the phone number's details (display number, verified name), subscribes the app to the WhatsApp Business Account so it receives the business's message webhooks, registers numbers that are new to the API, and, for numbers that stay on the WhatsApp Business app, requests the one-time contacts and chat-history sync that the business agreed to share. The app creates the message templates it needs (a utility template that tells the owner updates are waiting) in the business's WhatsApp Business Account, so a newly connected business doesn't have to create it by hand. It also reads the number's quality rating and display-name status, checks that the app is subscribed to the account's webhooks, and lists the business's message templates with their approval status, so the owner can see on WhatsApp (commands TEMPLATE and WA STATUS) whether messages can be delivered.
 
 **Recording script (about 3 minutes)**
 
 The full Embedded Signup flow can only be recorded once Meta lets the app create an Embedded Signup configuration. If it isn't available yet when you submit, record step 0 plus steps 1 and 5–6, and explain this in the notes.
 
-0. Caption: "GrowthPilot checks the WhatsApp account's health and templates." On the owner's WhatsApp send `WA STATUS`; show the number's quality rating, display name status, "Incoming messages: ✅ reaching GrowthPilot", and the template list with approval status. Then open WhatsApp Manager → Message templates to show the same templates.
+0. **Meta asks for this one specifically: creating a message template from the app.** Caption: "GrowthPilot creates the message template it needs in the business's WhatsApp account."
+   - Open WhatsApp Manager → Message templates in a browser tab and show the current list.
+   - On the owner's WhatsApp send `TEMPLATE NEW`; show the reply "📝 Template "gp_updates_waiting_2" created … (status: pending)".
+   - Refresh WhatsApp Manager → Message templates and show the new template (name, Utility category, its text).
+   - Send `WA STATUS` and show the template list with its status, plus the number's quality rating and "Incoming messages: ✅ reaching GrowthPilot".
 1. Caption: "The business owner asks GrowthPilot for a connect link." On the owner's WhatsApp send `CONNECT`; show the one-time link.
 2. Open the link on a computer; show the page explaining what happens.
 3. Click **Connect WhatsApp**, sign in with Facebook, choose the business portfolio and **connect an existing WhatsApp Business app**, enter the number, scan the QR code with the WhatsApp Business app on the phone, choose to share chat history.
