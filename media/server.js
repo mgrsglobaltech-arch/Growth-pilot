@@ -23,6 +23,8 @@ const PORT = Number(process.env.PORT || 4100);
 const MEDIA_DIR = process.env.MEDIA_DIR || path.join(__dirname, 'data');
 const MUSIC_DIR = process.env.MUSIC_DIR || path.join(MEDIA_DIR, 'music');
 const SFX_DIR = process.env.SFX_DIR || path.join(MEDIA_DIR, 'sfx');
+// Music made by the engine (ElevenLabs) goes here: MUSIC_DIR is your own folder and may be read-only.
+const AI_MUSIC_DIR = process.env.AI_MUSIC_DIR || path.join(MEDIA_DIR, 'music-ai');
 const PUBLIC_URL = (process.env.MEDIA_PUBLIC_URL || `http://localhost:${PORT}/media`).replace(/\/$/, '');
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
@@ -98,13 +100,14 @@ async function download(url, dir) {
   return file;
 }
 
+function musicFiles(dir) {
+  try { return fs.readdirSync(dir).filter((f) => /\.(mp3|m4a|aac|wav)$/i.test(f)).map((f) => path.join(dir, f)); } catch { return []; }
+}
+/** A random track: your own music first; the AI track only when you have none. */
 function pickMusic() {
-  try {
-    const tracks = fs.readdirSync(MUSIC_DIR).filter((f) => /\.(mp3|m4a|aac|wav)$/i.test(f));
-    return tracks.length ? path.join(MUSIC_DIR, tracks[Math.floor(Math.random() * tracks.length)]) : null;
-  } catch {
-    return null;
-  }
+  const own = musicFiles(MUSIC_DIR);
+  const tracks = own.length ? own : musicFiles(AI_MUSIC_DIR);
+  return tracks.length ? tracks[Math.floor(Math.random() * tracks.length)] : null;
 }
 
 async function probeSeconds(file) {
@@ -460,13 +463,13 @@ async function paceAudio({ url, tempo = 1, tight_pauses: tight = false }) {
 /** Sound effects (SFX_DIR/<name>.mp3) and music tracks (MUSIC_DIR) for reels. */
 function libraryList() {
   const ls = (dir, re) => { try { return fs.readdirSync(dir).filter((f) => re.test(f)); } catch { return []; } };
-  return { sfx: ls(SFX_DIR, /\.mp3$/i).map((f) => f.replace(/\.mp3$/i, '')), music: ls(MUSIC_DIR, /\.(mp3|m4a|aac|wav)$/i) };
+  return { sfx: ls(SFX_DIR, /\.mp3$/i).map((f) => f.replace(/\.mp3$/i, '')), music: [...musicFiles(MUSIC_DIR), ...musicFiles(AI_MUSIC_DIR)].map((f) => path.basename(f)) };
 }
 async function libraryUpload(kind, name, buf) {
   if (!['sfx', 'music'].includes(kind)) throw new Error('kind must be sfx or music');
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(name || '')) throw new Error('bad name');
   if (buf.length < 1000) throw new Error('file too small');
-  const dir = kind === 'sfx' ? SFX_DIR : MUSIC_DIR;
+  const dir = kind === 'sfx' ? SFX_DIR : AI_MUSIC_DIR;
   await fsp.mkdir(dir, { recursive: true });
   await fsp.writeFile(path.join(dir, `${name}.mp3`), buf);
   return libraryList();

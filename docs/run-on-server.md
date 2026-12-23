@@ -73,7 +73,7 @@ Also turn on your provider's server backups (DigitalOcean: droplet → Backups) 
 
 ```bash
 ssh root@SERVER_IP
-cd /opt/growth-pilot && git pull && docker compose up -d --build n8n
+cd /opt/growth-pilot && git pull && docker compose up -d --build n8n media
 ```
 
 Edit settings on the server with `nano /opt/growth-pilot/.env` or `nano /opt/growth-pilot/config/business.json`
