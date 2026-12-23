@@ -10,6 +10,7 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund --fetch-retries=5 --fetch-timeout=600000
 COPY server.js templates.js ./
+COPY fonts/ ./fonts/
 ENV MEDIA_DIR=/data MUSIC_DIR=/data/music PORT=4100 CHROMIUM_PATH=/usr/bin/chromium
 EXPOSE 4100
 CMD ["node", "server.js"]

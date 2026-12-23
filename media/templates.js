@@ -2,6 +2,20 @@
 // HTML/CSS design templates rendered to JPEG by headless Chromium.
 // Every template is brand-aware (colours, font, logo) and auto-shrinks text to fit.
 
+const fs = require('fs');
+const path = require('path');
+
+// Bundled brand fonts (fonts/fonts.css), with each font file inlined so designs never depend on
+// what is installed on the server. A brand's "font" can name any family declared there.
+const FONT_CSS = (() => {
+  const dir = path.join(__dirname, 'fonts');
+  try {
+    return fs.readFileSync(path.join(dir, 'fonts.css'), 'utf8').replace(/url\(([^)]+\.woff2)\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(dir, f)).toString('base64')})`);
+  } catch {
+    return '';
+  }
+})();
+
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const TEMPLATES = ['photo', 'photo_caption', 'offer', 'tip', 'quote', 'festival', 'testimonial', 'cover', 'list', 'cta', 'reel_text', 'call_screen', 'chat', 'stat', 'before_after'];
@@ -45,7 +59,7 @@ const FIT_SCRIPT = `
 function page({ w, h, brand, body, css, transparent = false, stage = false }) {
   const b = brand;
   if (stage && h > 1350) body = `<div style="position:absolute;left:0;right:0;top:${Math.round((h - 1350) / 2)}px;height:1350px">${body}</div>`;
-  return `<!doctype html><html><head><meta charset="utf-8">${FIT_SCRIPT}<style>
+  return `<!doctype html><html><head><meta charset="utf-8">${FIT_SCRIPT}<style>${FONT_CSS}
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: ${w}px; height: ${h}px; overflow: hidden; background: ${transparent ? 'transparent' : b.light}; }
   body { font-family: '${b.font}', 'Inter', 'Noto Sans', 'DejaVu Sans', 'Noto Sans Telugu', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Arabic', sans-serif, 'Noto Color Emoji'; color: ${b.dark}; }
