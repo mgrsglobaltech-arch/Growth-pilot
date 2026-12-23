@@ -92,6 +92,7 @@ You need: a server with Docker (a VPS with 2 vCPU / 4 GB RAM is comfortable for 
 | `creative.reel_min_seconds` / `creative.reel_max_seconds` | length of reels with a voiceover (default 30-70 s); the script and the number of scenes are planned to fit |
 | `creative.captions` | word-by-word captions synced to the voiceover, with keywords stressed in the brand colour, and scene cuts on the spoken words (default on) |
 | `creative.sound_effects` / `creative.ai_music` | whoosh on cuts, ring on calls, pop on messages; one AI background track if `music/` is empty. Made once with ElevenLabs and kept by the media service (default on) |
+| `voice_replies` / `voice_reply_when` / `voice_reply_disclosure` | customers also get the AI's reply as a WhatsApp voice note in your cloned voice (`creative.voice_id`): `voice` = only when they sent a voice note, `always` = every reply. **Off by default**: use a person's voice only with their written consent. The text reply is always sent too, and the first voice reply to each customer comes after the disclosure line |
 | `brand.logo_on_dark_url` / `brand.logo_on_brand_url` | logo versions for dark backgrounds and for brand-colour backgrounds (e.g. all white) |
 
 ## Premium content

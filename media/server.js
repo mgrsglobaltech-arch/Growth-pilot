@@ -417,7 +417,7 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
 }
 
 const EXT = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/3gpp': '3gp', 'video/quicktime': 'mov' };
-const TYPES = { mp3: 'audio/mpeg', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp' };
+const TYPES = { ogg: 'audio/ogg', mp3: 'audio/mpeg', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', '3gp': 'video/3gpp' };
 
 /** Store uploaded bytes. Images are normalised to JPEG (Instagram only accepts JPEG). */
 async function store(buf, contentType) {
@@ -461,6 +461,20 @@ async function paceAudio({ url, tempo = 1, tight_pauses: tight = false }) {
   }
 }
 
+/** An mp3 as a WhatsApp voice note: OGG/Opus mono (what WhatsApp plays as a voice message). */
+async function voiceNote({ url }) {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'vn-'));
+  try {
+    const src = await download(url, tmp);
+    const name = newName('ogg');
+    const out = path.join(MEDIA_DIR, name);
+    await run('ffmpeg', ['-y', '-i', src, '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '32k', '-application', 'voip', out]);
+    return { url: publicUrl(name), seconds: Number((await probeSeconds(out)).toFixed(2)) };
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
+  }
+}
+
 /** Sound effects (SFX_DIR/<name>.mp3) and music tracks (MUSIC_DIR) for reels. */
 function libraryList() {
   const ls = (dir, re) => { try { return fs.readdirSync(dir).filter((f) => re.test(f)); } catch { return []; } };
@@ -496,6 +510,7 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/render/reel') return json(200, await renderReel(body));
     }
     if (req.method === 'POST' && url.pathname === '/audio/pace') return json(200, await paceAudio(JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}')));
+    if (req.method === 'POST' && url.pathname === '/audio/voice-note') return json(200, await voiceNote(JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}')));
     if (req.method === 'POST' && url.pathname === '/library/list') return json(200, libraryList());
     if (req.method === 'POST' && url.pathname === '/library/upload') return json(200, await libraryUpload(url.searchParams.get('kind'), url.searchParams.get('name'), await readBody(req, 30 * 1024 * 1024)));
     return json(404, { error: 'not found' });
@@ -511,4 +526,4 @@ if (require.main === module) {
   server.listen(PORT, '0.0.0.0', () => console.log(`GrowthPilot media service on :${PORT}, public ${PUBLIC_URL}`));
 }
 
-module.exports = { server, renderImages, renderReel, store, designFrames, paceAudio, libraryList, libraryUpload, captionChunks, sfxCues };
+module.exports = { server, renderImages, renderReel, store, designFrames, paceAudio, voiceNote, libraryList, libraryUpload, captionChunks, sfxCues };
