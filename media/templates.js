@@ -40,8 +40,11 @@ const FIT_SCRIPT = `
   };
 </script>`;
 
-function page({ w, h, brand, body, css, transparent = false }) {
+// stage: the design is laid out for 1080x1350; on taller canvases (reels, 1080x1920) it is centred
+// and the background fills the rest, which also keeps it clear of the app's top and bottom bars.
+function page({ w, h, brand, body, css, transparent = false, stage = false }) {
   const b = brand;
+  if (stage && h > 1350) body = `<div style="position:absolute;left:0;right:0;top:${Math.round((h - 1350) / 2)}px;height:1350px">${body}</div>`;
   return `<!doctype html><html><head><meta charset="utf-8">${FIT_SCRIPT}<style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: ${w}px; height: ${h}px; overflow: hidden; background: ${transparent ? 'transparent' : b.light}; }
@@ -170,7 +173,7 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
     case 'call_screen': {
       // Incoming AI call on a phone: kicker = caller name, price = time to call (e.g. "0:04"), body = what the agent says.
       const caller = d.kicker || 'New lead';
-      return page({ w, h, brand: b, css: `${PHONE_CSS}
+      return page({ w, h, brand: b, stage: true, css: `${PHONE_CSS}
         body { background: radial-gradient(circle at 70% 75%, ${b.primary}55 0%, ${b.dark} 55%); color:#fff; }
         .top { position:absolute; top:64px; left:72px; right:72px; display:flex; justify-content:space-between; align-items:center; }
         .chip { font-size:28px; font-weight:700; color:#fff; border:2px solid ${b.primary}; border-radius:40px; padding:10px 24px; }
@@ -196,15 +199,16 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
           <div class="nm">${caller}</div><div class="via">New lead · Meta form</div>
           <div class="btns"><div class="btn" style="background:#E5484D">✕</div><div class="btn" style="background:#30A46C">✆</div></div>
         </div></div>
-        ${d.price ? `<div class="timer"><b>${d.price}</b><span>after the form was filled</span></div>` : ''}
-        ${d.body ? `<div class="bub fit" data-min="22"><small>AI AGENT</small>“${d.body}”</div>` : ''}
+        ${d.price ? `<div class="timer"><b>${d.timer || d.price}</b><span>after the form was filled</span></div>` : ''}
+        ${d.body && !data.hide_bubble ? `<div class="bub fit" data-min="22"><small>AI AGENT</small>“${d.body}”</div>` : ''}
         ${d.cta ? `<div class="cta">${d.cta}</div>` : ''}` });
     }
 
     case 'chat': {
       // WhatsApp-style chat: body = messages separated by "|", starting with the customer, then alternating.
-      const msgs = parts(d.body).slice(0, 5);
-      return page({ w, h, brand: b, css: `
+      // step (reels): how many messages are shown so far, so the chat can build up message by message.
+      const msgs = parts(d.body).slice(0, 5).slice(0, Number(data.step) > 0 ? Number(data.step) : 5);
+      return page({ w, h, brand: b, stage: true, css: `
         body { background:${b.light}; }
         .top { position:absolute; top:64px; left:72px; right:72px; display:flex; justify-content:space-between; align-items:center; }
         .kick { font-size:28px; font-weight:800; color:${b.primary}; letter-spacing:2px; text-transform:uppercase; }
@@ -228,7 +232,7 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
 
     case 'stat':
       // One big number: price = the number ("4 sec"), kicker = what it measures, headline = why it matters, body = source.
-      return page({ w, h, brand: b, css: `
+      return page({ w, h, brand: b, stage: true, css: `
         body { background:${b.dark}; color:#fff; overflow:hidden; }
         .dia { position:absolute; width:900px; height:900px; right:-420px; bottom:-380px; background:${b.primary}; opacity:.14; transform:rotate(45deg); border-radius:60px; }
         .top { position:absolute; top:64px; left:72px; right:72px; display:flex; justify-content:space-between; align-items:center; }
@@ -239,7 +243,7 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
         .sub { position:absolute; top:1090px; left:72px; right:72px; height:80px; font-size:28px; font-weight:600; opacity:.8; }
         .footer { font-size:30px; font-weight:800; }`,
       body: `<div class="dia"></div><div class="top">${mark(b, true, 64)}</div>
-        <div class="kick">${d.kicker}</div><div class="num fit" data-min="120">${d.price || d.headline}</div><div class="rule"></div>
+        <div class="kick">${d.kicker}</div><div class="num fit" data-min="120">${d.num || d.price || d.headline}</div><div class="rule"></div>
         <div class="head fit">${d.price ? d.headline : ''}</div><div class="sub fit">${d.body}</div>
         <div class="footer"><span>${d.cta || ''}</span><span>${esc(b.handle || '')}</span></div>` });
 
@@ -249,7 +253,7 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
       const [lt = 'Without', rt = `With ${esc(b.name)}`] = parts(d.kicker);
       const [ln = '', rn = ''] = parts(d.price);
       const items = (s) => s.split(/\s*;\s*/).filter(Boolean).slice(0, 4);
-      return page({ w, h, brand: b, css: `
+      return page({ w, h, brand: b, stage: true, css: `
         body { background:${b.light}; color:${b.dark}; }
         .top { position:absolute; top:64px; left:72px; right:72px; display:flex; justify-content:space-between; align-items:center; }
         .head { position:absolute; top:160px; left:72px; right:72px; height:220px; font-size:76px; font-weight:900; line-height:1.05; letter-spacing:-1.5px; }
@@ -267,7 +271,7 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
         .footer { font-size:30px; }`,
       body: `<div class="top">${mark(b, false, 64)}</div><div class="head fit">${d.headline}</div>
         <div class="cols"><div class="col bad"><div class="ttl">${lt}</div>${items(l).map((x) => `<div class="it"><b>✕</b><span>${x}</span></div>`).join('')}${ln ? `<div class="res">${ln}</div>` : ''}</div>
-        <div class="col good"><div class="ttl">${rt}</div>${items(r).map((x) => `<div class="it"><b>✓</b><span>${x}</span></div>`).join('')}${rn ? `<div class="res">${rn}</div>` : ''}</div></div>
+        <div class="col good" style="${Number(data.step) === 1 ? 'visibility:hidden' : ''}"><div class="ttl">${rt}</div>${items(r).map((x) => `<div class="it"><b>✓</b><span>${x}</span></div>`).join('')}${rn ? `<div class="res">${rn}</div>` : ''}</div></div>
         <div class="footer"><span>${d.cta || ''}</span><span style="color:${b.primary}">${esc(b.handle || '')}</span></div>` });
     }
 

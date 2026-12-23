@@ -14,6 +14,8 @@ const os = require('os');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { render, TEMPLATES } = require('./templates');
+// Designs that can be a reel scene (laid out for any height).
+const DESIGNS = new Set(['call_screen', 'chat', 'stat', 'before_after']);
 
 const PORT = Number(process.env.PORT || 4100);
 const MEDIA_DIR = process.env.MEDIA_DIR || path.join(__dirname, 'data');
@@ -115,6 +117,39 @@ async function hasAudio(file) {
 const AUDIO = ['-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-ac', '2'];
 
 /**
+ * A designed reel scene (call_screen, chat, stat, before_after) as a few frames that build up:
+ * chat messages arrive one by one, the call timer ticks, the number counts up, "after" appears.
+ * Returns [{data, secs}] that add up to `secs`.
+ */
+function designFrames(template, data, secs) {
+  const one = [{ data, secs }];
+  if (template === 'chat') {
+    const n = String(data.body || '').split(/\s*\|\s*|\n/).filter((x) => x.trim()).slice(0, 5).length;
+    if (n < 2) return one;
+    const first = Math.min(0.9, secs / (n + 1)); const step = (secs - first) / n;
+    return Array.from({ length: n }, (_, i) => ({ data: { ...data, step: i + 1 }, secs: i === 0 ? first + step : step }));
+  }
+  if (template === 'call_screen') {
+    const m = /^(\d+):(\d{2})$/.exec(String(data.price || '').trim());
+    const total = m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+    if (!total || total > 9) return one;
+    const tick = Math.min(0.35, (secs * 0.5) / total);
+    const ticks = Array.from({ length: total }, (_, i) => ({ data: { ...data, timer: `0:0${i + 1}`, hide_bubble: true }, secs: tick }));
+    return [...ticks, { data, secs: secs - tick * total }];
+  }
+  if (template === 'stat') {
+    const m = /^(\d+)(.*)$/.exec(String(data.price || '').trim());
+    if (!m || Number(m[1]) < 2) return one;
+    const target = Number(m[1]); const k = Math.min(6, target);
+    const vals = Array.from({ length: k }, (_, i) => Math.round((target * (i + 1)) / k));
+    const tick = Math.min(0.12, (secs * 0.3) / k);
+    return vals.map((v, i) => ({ data: { ...data, num: `${v}${m[2]}` }, secs: i === k - 1 ? secs - tick * (k - 1) : tick }));
+  }
+  if (template === 'before_after') return [{ data: { ...data, step: 1 }, secs: secs * 0.4 }, { data, secs: secs * 0.6 }];
+  return one;
+}
+
+/**
  * Vertical 1080x1920 reel: moving photos / video clips + text overlays + sound.
  * scenes: [{photo_url | video_url, text, seconds, position, start, keep_audio}]
  *   keep_audio: keep the clip's own sound (e.g. AI video with native audio: sizzle, pouring).
@@ -135,15 +170,35 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
       total += secs;
       const overlay = path.join(tmp, `ov${i}.png`);
       const last = i === list10.length - 1;
-      await renderToFile({
+      const designed = Boolean(sc.design && DESIGNS.has(sc.design.template));
+      if (!designed) await renderToFile({
         template: 'reel_text', type: 'png', width: W, height: H, brand, file: overlay,
         data: { headline: sc.text || '', position: sc.position || (i === 0 ? 'top' : 'bottom'), big: i === 0, highlight: i === 0 || last, show_logo: last, footer: last ? (brand?.whatsapp ? `💬 WhatsApp ${brand.whatsapp}` : brand?.name || '') : '' },
       });
       const clip = path.join(tmp, `c${i}.mp4`);
-      const fade = `fade=t=in:st=0:d=0.25,fade=t=out:st=${(secs - 0.25).toFixed(2)}:d=0.25`;
+      // Straight cuts between scenes (a dip to black on every scene reads as a slideshow):
+      // only fade in at the very start and out at the very end.
+      const fades = [i === 0 ? 'fade=t=in:st=0:d=0.2' : '', last ? `fade=t=out:st=${(secs - 0.4).toFixed(2)}:d=0.4` : ''].filter(Boolean);
+      const fade = fades.length ? fades.join(',') : 'null';
       const silence = ['-f', 'lavfi', '-t', String(secs), '-i', 'anullsrc=r=44100:cl=stereo'];
       let args;
-      if (sc.video_url) {
+      if (designed) {
+        // Designed scene: frames that build up, with a slow push-in. The design carries its own text,
+        // logo and call to action, so no text overlay goes on top.
+        const frames = designFrames(sc.design.template, { ...sc.design.data, headline: sc.text || sc.design.data?.headline || '' }, secs);
+        const lines = [];
+        for (const [k, f] of frames.entries()) {
+          const img = path.join(tmp, `d${i}_${k}.jpg`);
+          await renderToFile({ template: sc.design.template, data: f.data, brand, width: W, height: H, file: img });
+          lines.push(`file '${img}'`, `duration ${f.secs.toFixed(3)}`);
+        }
+        lines.push(lines[lines.length - 2]);
+        const seq = path.join(tmp, `d${i}.txt`);
+        await fsp.writeFile(seq, lines.join('\n'));
+        args = ['-y', '-f', 'concat', '-safe', '0', '-i', seq, ...silence, '-filter_complex',
+          `[0:v]fps=${FPS},scale=w='${W}*(1+0.04*t/${secs})':h=-2:eval=frame,crop=${W}:${H},setsar=1,${fade},format=yuv420p[v]`,
+          '-map', '[v]', '-map', '1:a', '-t', String(secs)];
+      } else if (sc.video_url) {
         const v = await download(sc.video_url, tmp);
         const sound = Boolean(sc.keep_audio) && await hasAudio(v);
         clipSound = clipSound || sound;
@@ -290,4 +345,4 @@ if (require.main === module) {
   server.listen(PORT, '0.0.0.0', () => console.log(`GrowthPilot media service on :${PORT}, public ${PUBLIC_URL}`));
 }
 
-module.exports = { server, renderImages, renderReel, store };
+module.exports = { server, renderImages, renderReel, store, designFrames };
