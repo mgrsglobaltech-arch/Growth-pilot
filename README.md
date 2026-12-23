@@ -89,6 +89,7 @@ You need: a server with Docker (a VPS with 2 vCPU / 4 GB RAM is comfortable for 
 | `creative.enhance_photos` / `creative.voiceover` | turn photo retouching or voiceovers off |
 | `creative.voiceover_language` / `creative.voice_id` | voiceover language (e.g. `Hindi`, `Telugu`) and ElevenLabs voice (default `ELEVENLABS_VOICE_ID`) |
 | `creative.voice_style` / `creative.voice_tempo` | `energetic` = excited delivery with tight pauses (best with `ELEVENLABS_MODEL=eleven_v3`); tempo speeds the narration up, e.g. `1.12` |
+| `creative.reel_min_seconds` / `creative.reel_max_seconds` | length of reels with a voiceover (default 30-70 s); the script and the number of scenes are planned to fit |
 | `creative.captions` | word-by-word captions synced to the voiceover, with keywords stressed in the brand colour, and scene cuts on the spoken words (default on) |
 | `creative.sound_effects` / `creative.ai_music` | whoosh on cuts, ring on calls, pop on messages; one AI background track if `music/` is empty. Made once with ElevenLabs and kept by the media service (default on) |
 | `brand.logo_on_dark_url` / `brand.logo_on_brand_url` | logo versions for dark backgrounds and for brand-colour backgrounds (e.g. all white) |

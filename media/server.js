@@ -271,7 +271,7 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
     const starts = [];
     let total = 0;
     let clipSound = false;
-    const list10 = scenes.slice(0, 10);
+    const list10 = scenes.slice(0, 16);
     for (const [i, sc] of list10.entries()) {
       const secs = Math.min(Math.max(Number(sc.seconds) || 3, 1.5), 12);
       starts.push(total);
