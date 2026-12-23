@@ -289,20 +289,22 @@ async function renderCaptions({ words, length, brand, sceneAt, dir, style = 'kin
 // ---------- Camera moves and flashes ----------
 
 /**
- * Zoom punches on keywords (the picture jumps ~6% closer for a beat), a black-and-white flash on
+ * Zoom punches on keywords (the picture moves `zoom` closer for a beat; 0 = none), a black-and-white flash on
  * every third punch, and a short white flash on every other scene cut. Returns ffmpeg filters.
  */
-function effectFilters({ words = [], starts = [], length }) {
+function effectFilters({ words = [], starts = [], length, zoom = 0.025 }) {
   const keys = []; let lastAt = -9;
   for (const w of words) {
-    if (!w.key || w.start < 0.6 || w.start - lastAt < 1.4 || w.start > length - 1) continue;
+    if (!w.key || w.start < 0.6 || w.start - lastAt < 2.5 || w.start > length - 1) continue;
     keys.push(w.start); lastAt = w.start;
     if (keys.length >= 14) break;
   }
   const f = [];
-  if (keys.length) {
+  if (keys.length && zoom > 0) {
     const z = keys.map((a, i) => { const b = Math.min(a + 0.75, keys[i + 1] ?? a + 0.75); return `between(t,${a.toFixed(2)},${b.toFixed(2)})*min(1,(t-${a.toFixed(2)})/0.08)`; }).join('+');
-    f.push(`scale=w='2*trunc(540*(1+0.06*(${z})))':h=-2:eval=frame,crop=1080:1920`);
+    f.push(`scale=w='2*trunc(540*(1+${Math.min(0.1, zoom).toFixed(3)}*(${z})))':h=-2:eval=frame,crop=1080:1920`);
+  }
+  if (keys.length) {
     const bw = keys.filter((_, i) => i % 3 === 1).map((a) => `between(t,${a.toFixed(2)},${(a + 0.35).toFixed(2)})`);
     if (bw.length) f.push(`hue=s=0:enable='${bw.join('+')}'`);
   }
@@ -505,7 +507,7 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
     let cur = '[0:v]';
     if (hold > 0.05) { vf.push(`${cur}tpad=stop_mode=clone:stop_duration=${hold.toFixed(2)}[vh]`); cur = '[vh]'; }
     // Zoom punches and flashes act on the picture only (captions and end card stay steady on top).
-    const fx = effects && effects.moves !== false ? effectFilters({ words: captions?.words || [], starts, length }) : [];
+    const fx = effects && effects.moves !== false ? effectFilters({ words: captions?.words || [], starts, length, zoom: effects.zoom ?? 0.025 }) : [];
     if (fx.length) { vf.push(`${cur}${fx.join(',')}[vf]`); cur = '[vf]'; }
     if (capFile) { vf.push(`${cur}[${n}:v]overlay=0:0:format=auto[vc]`); cur = '[vc]'; }
     if (endCard) { vf.push(`[${endIdx}:v]format=rgba,fade=t=in:st=${endAt.toFixed(2)}:d=0.35:alpha=1[ec]`, `${cur}[ec]overlay=0:0:format=auto:enable='gte(t,${endAt.toFixed(2)})'[ve]`); cur = '[ve]'; }
