@@ -31,6 +31,8 @@ function brandDefaults(b = {}) {
     logo_url: b.logo_url || '',
     // Logo version for dark or coloured backgrounds (e.g. a white wordmark).
     logo_on_dark_url: b.logo_on_dark_url || '',
+    // Logo for brand-colour backgrounds (e.g. all white), where a brand-coloured mark would vanish.
+    logo_on_brand_url: b.logo_on_brand_url || '',
     whatsapp: b.whatsapp || '',
     handle: b.handle || '',
   };
@@ -77,7 +79,7 @@ const logo = (b) => (b.logo_url ? `<img class="logo" src="${esc(b.logo_url)}">` 
 const photo = (url) => (url ? `<div class="bg" style="background-image:url('${esc(url)}')"></div>` : '');
 // Brand mark for any background: the logo for that background, else a text wordmark (never an empty gap).
 const mark = (b, onDark, h = 64) => {
-  const url = onDark ? (b.logo_on_dark_url || '') : b.logo_url;
+  const url = onDark === 'brand' ? (b.logo_on_brand_url || b.logo_on_dark_url || '') : onDark ? (b.logo_on_dark_url || '') : b.logo_url;
   if (url) return `<img src="${esc(url)}" style="height:${h}px;width:auto;display:block">`;
   return `<span style="font-weight:900;font-size:${Math.round(h * 0.7)}px;letter-spacing:-1px;color:${onDark ? '#fff' : b.dark}">${esc(b.name)}<span style="color:${b.primary}">◆</span></span>`;
 };
@@ -92,7 +94,8 @@ const waLine = (b) => (b.whatsapp ? `💬 WhatsApp ${esc(b.whatsapp)}` : esc(b.h
 
 function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 1350 }) {
   const b = brandDefaults(rawBrand);
-  const d = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, typeof v === 'string' || typeof v === 'number' ? esc(v) : v]));
+  // Missing fields read as '' (never the word "undefined" on a design).
+  const d = new Proxy(Object.fromEntries(Object.entries(data).map(([k, v]) => [k, typeof v === 'string' || typeof v === 'number' ? esc(v) : v])), { get: (o, k) => o[k] ?? '' });
   const hasPhoto = Boolean(photoUrl);
   switch (template) {
     case 'offer':
@@ -165,13 +168,13 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
         <div class="footer"><span>${esc(b.name)}</span><span>${d.index && d.total ? `${d.index}/${d.total}` : ''}</span></div>` });
 
     case 'cta':
-      return page({ w, h, brand: b, css: `
+      return page({ w, h, brand: b, stage: true, css: `
         body { background:${b.primary}; color:#fff; text-align:center; }
         .logo { position:static; display:block; margin:150px auto 0; height:180px; max-width:480px; }
         .head { margin:70px 80px 0; height:380px; font-size:96px; font-weight:900; line-height:1.08; }
         .btn { margin:40px auto 0; display:inline-block; background:${b.secondary}; color:${b.dark}; border-radius:80px; padding:34px 70px; font-size:52px; font-weight:800; }
         .sub { margin:50px 90px 0; height:120px; font-size:40px; opacity:.9; }`,
-      body: `<div style="display:flex;justify-content:center;margin-top:150px">${mark(b, true, 120)}</div>
+      body: `<div style="display:flex;justify-content:center;margin-top:150px">${mark(b, 'brand', 120)}</div>
         <div class="head fit">${d.headline || 'Ready to order?'}</div><div class="btn">${d.cta || waLine(b)}</div><div class="sub fit">${d.body}</div>` });
 
     case 'reel_text':
@@ -266,7 +269,7 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
       const [l = '', r = ''] = parts(d.body);
       const [lt = 'Without', rt = `With ${esc(b.name)}`] = parts(d.kicker);
       const [ln = '', rn = ''] = parts(d.price);
-      const items = (s) => s.split(/\s*;\s*/).filter(Boolean).slice(0, 4);
+      const items = (s) => s.split(/(?<!&[a-z]{2,6}|&#\d{1,5});\s*/).filter(Boolean).slice(0, 4);
       return page({ w, h, brand: b, stage: true, css: `
         body { background:${b.light}; color:${b.dark}; }
         .top { position:absolute; top:64px; left:72px; right:72px; display:flex; justify-content:space-between; align-items:center; }

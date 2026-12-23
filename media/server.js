@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { render, TEMPLATES } = require('./templates');
 // Designs that can be a reel scene (laid out for any height).
-const DESIGNS = new Set(['call_screen', 'chat', 'stat', 'before_after']);
+const DESIGNS = new Set(['call_screen', 'chat', 'stat', 'before_after', 'cta']);
 
 const PORT = Number(process.env.PORT || 4100);
 const MEDIA_DIR = process.env.MEDIA_DIR || path.join(__dirname, 'data');
