@@ -156,7 +156,7 @@ function designFrames(template, data, secs) {
  * voiceover_url: optional narration (mp3); the reel is extended if the narration is longer.
  * Sound mix: narration on top, clip sound and music lowered underneath it.
  */
-async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl = null }) {
+async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl = null, voice = {} }) {
   if (!Array.isArray(scenes) || scenes.length < 2) throw new Error('a reel needs at least 2 scenes');
   const W = 1080; const H = 1920; const FPS = 30;
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'reel-'));
@@ -230,7 +230,18 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
     await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined]);
 
     // Narration decides the length: hold the last frame if it runs longer than the pictures.
-    const vo = voiceUrl ? await download(voiceUrl, tmp) : null;
+    let vo = voiceUrl ? await download(voiceUrl, tmp) : null;
+    // Pacing: cut long pauses to a beat and speed up without changing pitch.
+    const tempo = Math.min(1.25, Math.max(0.85, Number(voice.tempo) || 1));
+    if (vo && (voice.tight_pauses || Math.abs(tempo - 1) > 0.01)) {
+      const filters = [
+        voice.tight_pauses ? 'silenceremove=stop_periods=-1:stop_duration=0.2:stop_threshold=-35dB:stop_silence=0.12' : '',
+        Math.abs(tempo - 1) > 0.01 ? `atempo=${tempo.toFixed(3)}` : '',
+      ].filter(Boolean).join(',');
+      const paced = path.join(tmp, 'vo-paced.m4a');
+      await run('ffmpeg', ['-y', '-i', vo, '-af', filters, ...AUDIO, paced]);
+      vo = paced;
+    }
     const voSecs = vo ? await probeSeconds(vo) : 0;
     const length = Math.max(total, vo ? voSecs + 0.8 : 0);
     const hold = length - total;
