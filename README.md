@@ -134,6 +134,7 @@ Short commands still work:
 | Send | What happens |
 |---|---|
 | an idea | a post is written from it and sent to you for approval |
+| 🎙️ voice message | works like typing: say a command or an idea ("make a reel about clinics", "approve", "post it now") in English, Telugu or Hindi. GrowthPilot replies with what it heard, then acts. Customers' voice notes are read the same way and answered. Needs `ELEVENLABS_API_KEY` (setting `voice_messages`, default on) |
 | `PLAN` | plan the next posts now |
 | `STATUS` | what's waiting for approval, scheduled, and running |
 | 📸 a photo or video | saved to your media library; **with a caption** it becomes a post right away |
