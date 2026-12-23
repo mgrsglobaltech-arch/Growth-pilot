@@ -187,10 +187,60 @@ font-family:'${b.font}','Plus Jakarta Sans','Noto Sans','Noto Sans Telugu','Noto
   return `<span class="w${w.key ? ' k' : ''}${i < shown ? '' : ' h'}">${t}</span>`; }).join('')}</div></body></html>`;
 
 /**
+ * "Kinetic" word groups: a small lead-in line that ends on one giant keyword ("it's the little
+ * editing / DETAILS"). A group closes on a keyword, after punctuation, or at 4 words.
+ */
+function kineticChunks(words) {
+  const chunks = []; let cur = [];
+  const punct = (w) => /[.,!?;:]$/.test(w.text);
+  words.forEach((w, i) => {
+    cur.push(w);
+    // at 4 words, keep going (up to 6) if the keyword is 1-2 words ahead in the same sentence
+    const keyAhead = !punct(w) && [1, 2].some((d) => words[i + d]?.key && !words.slice(i + 1, i + d).some(punct));
+    if (w.key || punct(w) || cur.length >= 6 || (cur.length >= 4 && !keyAhead)) { chunks.push(cur); cur = []; }
+  });
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+
+const capEsc = (s) => String(s).replace(/[.,!?;:]+$/, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/**
+ * Two-tier caption: lead-in words (small) above the keyword (giant). `anim` animates the word that
+ * just appeared: {blur, scale, op} for a keyword (blur-in pop), {op, rise} for a small word.
+ */
+const kineticHtml = (chunk, shown, [col, kc, shadow], b, anim = null) => {
+  const keyIdx = chunk.findIndex((w) => w.key);
+  const lead = keyIdx >= 0 ? chunk.slice(0, keyIdx) : chunk;
+  const key = keyIdx >= 0 ? chunk[keyIdx] : null;
+  const last = shown - 1;
+  const sh = shadow ? 'text-shadow:0 3px 14px rgba(0,0,0,.75),0 1px 3px rgba(0,0,0,.9);' : '';
+  const word = (w, i) => {
+    const vis = i < shown;
+    const a = vis && i === last && anim && !w.key ? `opacity:${anim.op};transform:translateY(${anim.rise || 0}px);display:inline-block;` : '';
+    return `<span style="${vis ? '' : 'opacity:0;'}${a}">${capEsc(w.text)}</span>`;
+  };
+  const keyStyle = key && keyIdx < shown
+    ? (keyIdx === last && anim ? `opacity:${anim.op};filter:blur(${anim.blur}px);transform:scale(${anim.scale});` : '')
+    : 'opacity:0;';
+  const big = key && [...capEsc(key.text)].length > 9 ? 104 : 136;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${FONT_CSS}
+html,body{margin:0;width:1080px;height:1920px;background:transparent}
+.box{position:absolute;top:70px;left:50px;right:50px;height:225px;display:flex;flex-direction:column;align-items:center;justify-content:${key ? 'flex-end' : 'center'};
+font-family:'${b.font}','Plus Jakarta Sans','Noto Sans','Noto Sans Telugu','Noto Sans Devanagari','Noto Sans Tamil','Noto Sans Kannada','Noto Sans Malayalam',sans-serif,'Noto Color Emoji';text-align:center}
+.lead{font-size:${key ? 50 : 64}px;font-weight:${key ? 700 : 800};color:${col};letter-spacing:-.5px;line-height:1.1;display:flex;gap:0 16px;flex-wrap:wrap;justify-content:center;${sh}}
+.key{font-size:${big}px;font-weight:800;color:${kc};letter-spacing:-4px;line-height:1.02;margin-top:4px;white-space:nowrap;transform-origin:50% 60%;${sh}${keyStyle}}
+</style></head><body><div class="box">${lead.length ? `<div class="lead">${lead.map((w) => word(w, chunk.indexOf(w))).join('')}</div>` : ''}${key ? `<div class="key">${capEsc(key.text)}</div>` : ''}</div></body></html>`;
+};
+
+// Keyword pop: 6 frames (0.2 s) from blurred and large to sharp; small words fade up in 3 frames.
+const KEY_ANIM = [{ blur: 22, scale: 1.35, op: 0.15 }, { blur: 14, scale: 1.2, op: 0.45 }, { blur: 8, scale: 1.1, op: 0.7 }, { blur: 4, scale: 1.04, op: 0.9 }, { blur: 1.5, scale: 1.01, op: 1 }];
+const WORD_ANIM = [{ op: 0.25, rise: 14 }, { op: 0.65, rise: 6 }];
+
+/**
  * A transparent caption track (.mov with alpha): words appear as they are spoken.
  * words: [{text, start, end, key}] on the reel's timeline; sceneAt(t) -> scene for colours.
  */
-async function renderCaptions({ words, length, brand, sceneAt, dir }) {
+async function renderCaptions({ words, length, brand, sceneAt, dir, style = 'kinetic' }) {
   const b = brandDefaults(brand);
   const ctx = await (await browser()).newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   try {
@@ -200,18 +250,29 @@ async function renderCaptions({ words, length, brand, sceneAt, dir }) {
     await pg.screenshot({ path: blank, omitBackground: true });
     const lines = []; let t = 0; let n = 0;
     const push = (file, until) => { if (until - t > 0.001) { lines.push(`file '${file}'`, `duration ${(until - t).toFixed(3)}`); t = until; } };
-    const chunks = captionChunks(words);
+    const kinetic = style !== 'simple';
+    const shot = async (html) => {
+      const f = path.join(dir, `cap${n++}.png`);
+      await pg.setContent(html, { waitUntil: 'load' });
+      await pg.evaluate(() => document.fonts.ready);
+      await pg.screenshot({ path: f, omitBackground: true });
+      return f;
+    };
+    const chunks = kinetic ? kineticChunks(words) : captionChunks(words);
     for (let c = 0; c < chunks.length; c++) {
       const ch = chunks[c];
       const next = chunks[c + 1] ? chunks[c + 1][0].start : length;
       push(blank, Math.min(ch[0].start, length));
       for (let k = 1; k <= ch.length; k++) {
         const until = Math.min(length, k < ch.length ? ch[k].start : Math.min(next, ch[ch.length - 1].end + 0.7));
-        const f = path.join(dir, `cap${n++}.png`);
-        await pg.setContent(capHtml(ch, k, captionTheme(sceneAt(ch[k - 1].start), b), b), { waitUntil: 'load' });
-        await pg.evaluate(() => document.fonts.ready);
-        await pg.screenshot({ path: f, omitBackground: true });
-        push(f, until);
+        const theme = captionTheme(sceneAt(ch[k - 1].start), b);
+        if (!kinetic) { push(await shot(capHtml(ch, k, theme, b)), until); continue; }
+        // the word that just appeared animates in, then holds
+        for (const a of (ch[k - 1].key ? KEY_ANIM : WORD_ANIM)) {
+          if (t + 1 / 30 >= until) break;
+          push(await shot(kineticHtml(ch, k, theme, b, a)), t + 1 / 30);
+        }
+        push(await shot(kineticHtml(ch, k, theme, b)), until);
       }
     }
     push(blank, length); lines.push(`file '${blank}'`);
@@ -220,6 +281,55 @@ async function renderCaptions({ words, length, brand, sceneAt, dir }) {
     const out = path.join(dir, 'captions.mov');
     await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-vf', 'fps=30,format=rgba', '-c:v', 'png', out]);
     return out;
+  } finally {
+    await ctx.close();
+  }
+}
+
+// ---------- Camera moves and flashes ----------
+
+/**
+ * Zoom punches on keywords (the picture jumps ~6% closer for a beat), a black-and-white flash on
+ * every third punch, and a short white flash on every other scene cut. Returns ffmpeg filters.
+ */
+function effectFilters({ words = [], starts = [], length }) {
+  const keys = []; let lastAt = -9;
+  for (const w of words) {
+    if (!w.key || w.start < 0.6 || w.start - lastAt < 1.4 || w.start > length - 1) continue;
+    keys.push(w.start); lastAt = w.start;
+    if (keys.length >= 14) break;
+  }
+  const f = [];
+  if (keys.length) {
+    const z = keys.map((a, i) => { const b = Math.min(a + 0.75, keys[i + 1] ?? a + 0.75); return `between(t,${a.toFixed(2)},${b.toFixed(2)})*min(1,(t-${a.toFixed(2)})/0.08)`; }).join('+');
+    f.push(`scale=w='2*trunc(540*(1+0.06*(${z})))':h=-2:eval=frame,crop=1080:1920`);
+    const bw = keys.filter((_, i) => i % 3 === 1).map((a) => `between(t,${a.toFixed(2)},${(a + 0.35).toFixed(2)})`);
+    if (bw.length) f.push(`hue=s=0:enable='${bw.join('+')}'`);
+  }
+  const flashes = starts.slice(1).filter((_, i) => i % 2 === 1).map((c) => `between(t,${(c - 0.02).toFixed(2)},${(c + 0.06).toFixed(2)})`);
+  if (flashes.length) f.push(`drawbox=x=0:y=0:w=iw:h=ih:color=white@0.8:t=fill:enable='${flashes.join('+')}'`);
+  return f;
+}
+
+const IG_GLYPH = `<svg width="190" height="190" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".35" stop-color="#FA7E1E"/><stop offset=".6" stop-color="#D62976"/><stop offset=".8" stop-color="#962FBF"/><stop offset="1" stop-color="#4F5BD5"/></linearGradient></defs>
+<rect x="8" y="8" width="84" height="84" rx="24" fill="none" stroke="url(#g)" stroke-width="9"/><circle cx="50" cy="50" r="19" fill="none" stroke="url(#g)" stroke-width="9"/><circle cx="73" cy="27" r="5.5" fill="url(#g)"/></svg>`;
+
+/** Closing overlay: the frame darkens and the Instagram glyph with the handle appears. */
+async function renderEndCard({ brand, dir }) {
+  const b = brandDefaults(brand);
+  if (!b.handle) return null;
+  const ctx = await (await browser()).newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+  try {
+    const pg = await ctx.newPage();
+    await pg.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${FONT_CSS}
+html,body{margin:0;width:1080px;height:1920px;background:rgba(10,10,12,.66)}
+.c{position:absolute;left:0;right:0;top:1180px;display:flex;flex-direction:column;align-items:center;gap:26px;
+font-family:'${b.font}','Plus Jakarta Sans',sans-serif;color:#fff;font-weight:800;font-size:44px;letter-spacing:1px}</style></head>
+<body><div class="c">${IG_GLYPH}<div>${b.handle.replace(/[&<>"]/g, '')}</div></div></body></html>`, { waitUntil: 'load' });
+    await pg.evaluate(() => document.fonts.ready);
+    const f = path.join(dir, 'endcard.png');
+    await pg.screenshot({ path: f, omitBackground: true });
+    return f;
   } finally {
     await ctx.close();
   }
@@ -262,7 +372,7 @@ async function paceFile(input, output, voice = {}) {
  * voiceover_url: optional narration (mp3); the reel is extended if the narration is longer.
  * Sound mix: narration on top, clip sound and music lowered underneath it.
  */
-async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl = null, voice = {}, captions = null, sfx = false }) {
+async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl = null, voice = {}, captions = null, sfx = false, effects = null }) {
   if (!Array.isArray(scenes) || scenes.length < 2) throw new Error('a reel needs at least 2 scenes');
   const W = 1080; const H = 1920; const FPS = 30;
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'reel-'));
@@ -383,13 +493,22 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
     let capFile = null;
     if (captions?.words?.length) {
       const sceneAt = (t) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= t) k += 1; return list10[k] || {}; };
-      capFile = await renderCaptions({ words: captions.words, length, brand, sceneAt, dir: tmp });
+      capFile = await renderCaptions({ words: captions.words, length, brand, sceneAt, dir: tmp, style: captions.style || 'kinetic' });
       inputs.push('-i', capFile);
     }
+    // Closing overlay (darken + Instagram handle) over the last 1.8 s.
+    const endAt = Math.max(0, length - 1.8);
+    const endCard = effects?.end_card !== false && effects ? await renderEndCard({ brand, dir: tmp }) : null;
+    const endIdx = endCard ? n + (capFile ? 1 : 0) : -1;
+    if (endCard) inputs.push('-loop', '1', '-t', length.toFixed(2), '-i', endCard);
     const vf = [];
     let cur = '[0:v]';
     if (hold > 0.05) { vf.push(`${cur}tpad=stop_mode=clone:stop_duration=${hold.toFixed(2)}[vh]`); cur = '[vh]'; }
+    // Zoom punches and flashes act on the picture only (captions and end card stay steady on top).
+    const fx = effects && effects.moves !== false ? effectFilters({ words: captions?.words || [], starts, length }) : [];
+    if (fx.length) { vf.push(`${cur}${fx.join(',')}[vf]`); cur = '[vf]'; }
     if (capFile) { vf.push(`${cur}[${n}:v]overlay=0:0:format=auto[vc]`); cur = '[vc]'; }
+    if (endCard) { vf.push(`[${endIdx}:v]format=rgba,fade=t=in:st=${endAt.toFixed(2)}:d=0.35:alpha=1[ec]`, `${cur}[ec]overlay=0:0:format=auto:enable='gte(t,${endAt.toFixed(2)})'[ve]`); cur = '[ve]'; }
     const video = vf.length
       ? ['-filter_complex', `${vf.join(';')};${cur}format=yuv420p[v];${mix.join(';')}`, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p']
       : ['-filter_complex', mix.join(';'), '-map', '0:v', '-c:v', 'copy'];
@@ -526,4 +645,4 @@ if (require.main === module) {
   server.listen(PORT, '0.0.0.0', () => console.log(`GrowthPilot media service on :${PORT}, public ${PUBLIC_URL}`));
 }
 
-module.exports = { server, renderImages, renderReel, store, designFrames, paceAudio, voiceNote, libraryList, libraryUpload, captionChunks, sfxCues };
+module.exports = { server, renderImages, renderReel, store, designFrames, paceAudio, voiceNote, libraryList, libraryUpload, captionChunks, kineticChunks, sfxCues, effectFilters };
