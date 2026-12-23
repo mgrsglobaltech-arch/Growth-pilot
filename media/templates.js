@@ -85,7 +85,10 @@ const mark = (b, onDark, h = 64) => {
 };
 // "a | b | c" or one per line -> ['a','b','c'] (text is already escaped).
 const parts = (s) => String(s || '').split(/\s*\|\s*|\n/).map((x) => x.trim()).filter(Boolean);
-const initials = (s) => String(s || 'New lead').replace(/&[a-z]+;/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+// First letter of the first two words, by grapheme, so Indian scripts keep whole letters (ప్రియ రెడ్డి -> ప్రిరె).
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const initials = (s) => String(s || 'New lead').replace(/&[a-z]+;/g, '').split(/\s+/).filter(Boolean).slice(0, 2)
+  .map((w) => (GRAPHEMES.segment(w)[Symbol.iterator]().next().value?.segment || '').toUpperCase()).join('');
 const PHONE_CSS = `
   .phone { position:absolute; background:#0E0F12; border:12px solid #23252B; border-radius:70px; box-shadow:0 40px 90px rgba(0,0,0,.45); overflow:hidden; }
   .phone .notch { position:absolute; top:18px; left:50%; transform:translateX(-50%); width:150px; height:38px; background:#000; border-radius:20px; z-index:2; }`;
