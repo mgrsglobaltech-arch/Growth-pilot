@@ -3,6 +3,8 @@
 //   POST /render/images  {slides:[{template,data,photo_url}], brand, width, height} -> {urls:[...]}
 //   POST /render/reel    {scenes:[{photo_url|video_url,text,seconds,position}], brand, music:true} -> {url, cover_url, seconds}
 //   POST /store          raw bytes (Content-Type header) -> {url}      (owner photos/videos from WhatsApp)
+//   POST /audio/pace     {url, tempo, tight_pauses} -> {url, seconds}  (narration pacing)
+//   POST /library/list   -> {sfx:[names], music:[files]};  POST /library/upload?kind=sfx|music&name=x  raw mp3
 //   GET  /media/<file>   public files (Instagram/Facebook fetch media from here)
 //   GET  /health
 // Only /media/* should be exposed to the internet; the rest stays on the internal network.
@@ -13,13 +15,14 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
-const { render, TEMPLATES } = require('./templates');
+const { render, TEMPLATES, brandDefaults, FONT_CSS } = require('./templates');
 // Designs that can be a reel scene (laid out for any height).
 const DESIGNS = new Set(['call_screen', 'chat', 'stat', 'before_after', 'cta']);
 
 const PORT = Number(process.env.PORT || 4100);
 const MEDIA_DIR = process.env.MEDIA_DIR || path.join(__dirname, 'data');
 const MUSIC_DIR = process.env.MUSIC_DIR || path.join(MEDIA_DIR, 'music');
+const SFX_DIR = process.env.SFX_DIR || path.join(MEDIA_DIR, 'sfx');
 const PUBLIC_URL = (process.env.MEDIA_PUBLIC_URL || `http://localhost:${PORT}/media`).replace(/\/$/, '');
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
@@ -149,6 +152,105 @@ function designFrames(template, data, secs) {
   return one;
 }
 
+// ---------- Captions and sound effects ----------
+
+/** Caption colours per scene: [text, keyword, shadow] to suit the scene's background. */
+function captionTheme(sc, b) {
+  const t = sc.design?.template;
+  if (t === 'chat' || t === 'before_after') return [b.dark, b.primary, false];
+  if (t === 'cta') return ['#FFFFFF', b.dark, false];
+  if (t) return ['#FFFFFF', b.primary, false];
+  return ['#FFFFFF', b.primary, true]; // photo / video: white with a shadow
+}
+
+/** Word groups shown together: up to 3 words (2 for Indian scripts), broken after punctuation. */
+function captionChunks(words) {
+  const indic = words.some((w) => /[\u0900-\u0DFF]/.test(w.text));
+  const max = indic ? 2 : 3;
+  const chunks = []; let cur = [];
+  for (const w of words) { cur.push(w); if (/[.,!?;:]$/.test(w.text) || cur.length === max) { chunks.push(cur); cur = []; } }
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+
+const capHtml = (chunk, shown, [col, kc, shadow], b) => `<!doctype html><html><head><meta charset="utf-8"><style>${FONT_CSS}
+html,body{margin:0;width:1080px;height:1920px;background:transparent}
+.c{position:absolute;top:120px;left:60px;right:60px;height:160px;display:flex;align-items:center;justify-content:center;gap:0 22px;flex-wrap:wrap;line-height:1.12;
+font-family:'${b.font}','Plus Jakarta Sans','Noto Sans','Noto Sans Telugu','Noto Sans Devanagari','Noto Sans Tamil','Noto Sans Kannada','Noto Sans Malayalam',sans-serif,'Noto Color Emoji';font-weight:800;letter-spacing:-1px;text-align:center}
+.w{font-size:66px;color:${col};${shadow ? 'text-shadow:0 3px 14px rgba(0,0,0,.75),0 1px 3px rgba(0,0,0,.9);' : ''}}
+.k{font-size:88px;color:${kc}}.h{opacity:0}</style></head><body><div class="c">${chunk.map((w, i) => {
+  const t = String(w.text).replace(/[.,!?;:]+$/, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return `<span class="w${w.key ? ' k' : ''}${i < shown ? '' : ' h'}">${t}</span>`; }).join('')}</div></body></html>`;
+
+/**
+ * A transparent caption track (.mov with alpha): words appear as they are spoken.
+ * words: [{text, start, end, key}] on the reel's timeline; sceneAt(t) -> scene for colours.
+ */
+async function renderCaptions({ words, length, brand, sceneAt, dir }) {
+  const b = brandDefaults(brand);
+  const ctx = await (await browser()).newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+  try {
+    const pg = await ctx.newPage();
+    const blank = path.join(dir, 'cap-blank.png');
+    await pg.setContent('<html><body style="margin:0;background:transparent"></body></html>');
+    await pg.screenshot({ path: blank, omitBackground: true });
+    const lines = []; let t = 0; let n = 0;
+    const push = (file, until) => { if (until - t > 0.001) { lines.push(`file '${file}'`, `duration ${(until - t).toFixed(3)}`); t = until; } };
+    const chunks = captionChunks(words);
+    for (let c = 0; c < chunks.length; c++) {
+      const ch = chunks[c];
+      const next = chunks[c + 1] ? chunks[c + 1][0].start : length;
+      push(blank, Math.min(ch[0].start, length));
+      for (let k = 1; k <= ch.length; k++) {
+        const until = Math.min(length, k < ch.length ? ch[k].start : Math.min(next, ch[ch.length - 1].end + 0.7));
+        const f = path.join(dir, `cap${n++}.png`);
+        await pg.setContent(capHtml(ch, k, captionTheme(sceneAt(ch[k - 1].start), b), b), { waitUntil: 'load' });
+        await pg.evaluate(() => document.fonts.ready);
+        await pg.screenshot({ path: f, omitBackground: true });
+        push(f, until);
+      }
+    }
+    push(blank, length); lines.push(`file '${blank}'`);
+    const list = path.join(dir, 'captions.txt');
+    await fsp.writeFile(list, lines.join('\n'));
+    const out = path.join(dir, 'captions.mov');
+    await run('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-vf', 'fps=30,format=rgba', '-c:v', 'png', out]);
+    return out;
+  } finally {
+    await ctx.close();
+  }
+}
+
+const sfxFile = (name) => { const f = path.join(SFX_DIR, `${name}.mp3`); return fs.existsSync(f) ? f : null; };
+
+/** Sound-effect cues for the scenes: whoosh on cuts, ring on calls, pop on messages/reveals. */
+function sfxCues(scenes, starts) {
+  const cues = [];
+  scenes.forEach((sc, i) => {
+    const t0 = starts[i]; const secs = starts[i + 1] - t0;
+    if (i > 0) cues.push(['whoosh', Math.max(0, t0 - 0.15), 0.5]);
+    const tpl = sc.design?.template;
+    if (tpl === 'call_screen') cues.push(['ring', t0 + 0.1, 0.3]);
+    if (tpl === 'chat' || tpl === 'before_after') {
+      let t = t0;
+      designFrames(tpl, { ...sc.design.data }, secs).forEach((f, k) => { cues.push(['pop', t + 0.1, 0.55]); t += f.secs; });
+    }
+  });
+  return cues;
+}
+
+/** Narration pacing: cut long pauses to a beat and/or change the tempo (pitch unchanged). */
+async function paceFile(input, output, voice = {}) {
+  const tempo = Math.min(1.25, Math.max(0.85, Number(voice.tempo) || 1));
+  const filters = [
+    voice.tight_pauses ? 'silenceremove=stop_periods=-1:stop_duration=0.2:stop_threshold=-35dB:stop_silence=0.12' : '',
+    Math.abs(tempo - 1) > 0.01 ? `atempo=${tempo.toFixed(3)}` : '',
+  ].filter(Boolean).join(',');
+  if (!filters) return false;
+  await run('ffmpeg', ['-y', '-i', input, '-af', filters, '-c:a', 'libmp3lame', '-b:a', '160k', '-ar', '44100', output]);
+  return true;
+}
+
 /**
  * Vertical 1080x1920 reel: moving photos / video clips + text overlays + sound.
  * scenes: [{photo_url | video_url, text, seconds, position, start, keep_audio}]
@@ -156,24 +258,26 @@ function designFrames(template, data, secs) {
  * voiceover_url: optional narration (mp3); the reel is extended if the narration is longer.
  * Sound mix: narration on top, clip sound and music lowered underneath it.
  */
-async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl = null, voice = {} }) {
+async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl = null, voice = {}, captions = null, sfx = false }) {
   if (!Array.isArray(scenes) || scenes.length < 2) throw new Error('a reel needs at least 2 scenes');
   const W = 1080; const H = 1920; const FPS = 30;
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'reel-'));
   try {
     const clips = [];
+    const starts = [];
     let total = 0;
     let clipSound = false;
     const list10 = scenes.slice(0, 10);
     for (const [i, sc] of list10.entries()) {
-      const secs = Math.min(Math.max(Number(sc.seconds) || 3, 1.5), 8);
+      const secs = Math.min(Math.max(Number(sc.seconds) || 3, 1.5), 12);
+      starts.push(total);
       total += secs;
       const overlay = path.join(tmp, `ov${i}.png`);
       const last = i === list10.length - 1;
       const designed = Boolean(sc.design && DESIGNS.has(sc.design.template));
       if (!designed) await renderToFile({
         template: 'reel_text', type: 'png', width: W, height: H, brand, file: overlay,
-        data: { headline: sc.text || '', position: sc.position || (i === 0 ? 'top' : 'bottom'), big: i === 0, highlight: i === 0 || last, show_logo: last, footer: last ? (brand?.whatsapp ? `💬 WhatsApp ${brand.whatsapp}` : brand?.name || '') : '' },
+        data: { headline: sc.text || '', position: sc.position || (i === 0 && !captions ? 'top' : 'bottom'), big: i === 0 && !captions, highlight: i === 0 || last, show_logo: last, footer: last ? (brand?.whatsapp ? `💬 WhatsApp ${brand.whatsapp}` : brand?.name || '') : '' },
       });
       const clip = path.join(tmp, `c${i}.mp4`);
       // Straight cuts between scenes (a dip to black on every scene reads as a slideshow):
@@ -232,16 +336,7 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
     // Narration decides the length: hold the last frame if it runs longer than the pictures.
     let vo = voiceUrl ? await download(voiceUrl, tmp) : null;
     // Pacing: cut long pauses to a beat and speed up without changing pitch.
-    const tempo = Math.min(1.25, Math.max(0.85, Number(voice.tempo) || 1));
-    if (vo && (voice.tight_pauses || Math.abs(tempo - 1) > 0.01)) {
-      const filters = [
-        voice.tight_pauses ? 'silenceremove=stop_periods=-1:stop_duration=0.2:stop_threshold=-35dB:stop_silence=0.12' : '',
-        Math.abs(tempo - 1) > 0.01 ? `atempo=${tempo.toFixed(3)}` : '',
-      ].filter(Boolean).join(',');
-      const paced = path.join(tmp, 'vo-paced.m4a');
-      await run('ffmpeg', ['-y', '-i', vo, '-af', filters, ...AUDIO, paced]);
-      vo = paced;
-    }
+    if (vo) { const paced = path.join(tmp, 'vo-paced.mp3'); if (await paceFile(vo, paced, voice)) vo = paced; }
     const voSecs = vo ? await probeSeconds(vo) : 0;
     const length = Math.max(total, vo ? voSecs + 0.8 : 0);
     const hold = length - total;
@@ -266,9 +361,33 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
       labels.push('[n]');
       n += 1;
     }
+    // Sound effects (if the library has them): whoosh on cuts, ring on calls, pop on messages.
+    if (sfx) {
+      const shown = list10.slice(0, starts.length);
+      for (const [name, at, vol] of sfxCues(shown, [...starts, length])) {
+        const f = sfxFile(name);
+        if (!f || at >= length - 0.2) continue;
+        const ms = Math.round(at * 1000);
+        inputs.push('-i', f);
+        mix.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,volume=${vol},adelay=${ms}|${ms}[x${n}]`);
+        labels.push(`[x${n}]`);
+        n += 1;
+      }
+    }
     mix.push(`${labels.join('')}amix=inputs=${labels.length}:duration=first:normalize=0,alimiter=limit=0.95[a]`);
-    const video = hold > 0.05
-      ? ['-filter_complex', `[0:v]tpad=stop_mode=clone:stop_duration=${hold.toFixed(2)}[v];${mix.join(';')}`, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p']
+    // Captions: word-by-word text synced to the narration, over every scene.
+    let capFile = null;
+    if (captions?.words?.length) {
+      const sceneAt = (t) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= t) k += 1; return list10[k] || {}; };
+      capFile = await renderCaptions({ words: captions.words, length, brand, sceneAt, dir: tmp });
+      inputs.push('-i', capFile);
+    }
+    const vf = [];
+    let cur = '[0:v]';
+    if (hold > 0.05) { vf.push(`${cur}tpad=stop_mode=clone:stop_duration=${hold.toFixed(2)}[vh]`); cur = '[vh]'; }
+    if (capFile) { vf.push(`${cur}[${n}:v]overlay=0:0:format=auto[vc]`); cur = '[vc]'; }
+    const video = vf.length
+      ? ['-filter_complex', `${vf.join(';')};${cur}format=yuv420p[v];${mix.join(';')}`, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p']
       : ['-filter_complex', mix.join(';'), '-map', '0:v', '-c:v', 'copy'];
 
     const name = newName('mp4');
@@ -324,6 +443,35 @@ function readBody(req, limit = 100 * 1024 * 1024) {
   });
 }
 
+/** Pace a narration and store it. -> {url, seconds} */
+async function paceAudio({ url, tempo = 1, tight_pauses: tight = false }) {
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'pace-'));
+  try {
+    const src = await download(url, tmp);
+    const name = newName('mp3');
+    const out = path.join(MEDIA_DIR, name);
+    if (!(await paceFile(src, out, { tempo, tight_pauses: tight }))) await fsp.copyFile(src, out);
+    return { url: publicUrl(name), seconds: Number((await probeSeconds(out)).toFixed(3)) };
+  } finally {
+    await fsp.rm(tmp, { recursive: true, force: true });
+  }
+}
+
+/** Sound effects (SFX_DIR/<name>.mp3) and music tracks (MUSIC_DIR) for reels. */
+function libraryList() {
+  const ls = (dir, re) => { try { return fs.readdirSync(dir).filter((f) => re.test(f)); } catch { return []; } };
+  return { sfx: ls(SFX_DIR, /\.mp3$/i).map((f) => f.replace(/\.mp3$/i, '')), music: ls(MUSIC_DIR, /\.(mp3|m4a|aac|wav)$/i) };
+}
+async function libraryUpload(kind, name, buf) {
+  if (!['sfx', 'music'].includes(kind)) throw new Error('kind must be sfx or music');
+  if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(name || '')) throw new Error('bad name');
+  if (buf.length < 1000) throw new Error('file too small');
+  const dir = kind === 'sfx' ? SFX_DIR : MUSIC_DIR;
+  await fsp.mkdir(dir, { recursive: true });
+  await fsp.writeFile(path.join(dir, `${name}.mp3`), buf);
+  return libraryList();
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const json = (code, data) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
@@ -343,6 +491,9 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/render/images') return json(200, await renderImages(body));
       if (url.pathname === '/render/reel') return json(200, await renderReel(body));
     }
+    if (req.method === 'POST' && url.pathname === '/audio/pace') return json(200, await paceAudio(JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}')));
+    if (req.method === 'POST' && url.pathname === '/library/list') return json(200, libraryList());
+    if (req.method === 'POST' && url.pathname === '/library/upload') return json(200, await libraryUpload(url.searchParams.get('kind'), url.searchParams.get('name'), await readBody(req, 30 * 1024 * 1024)));
     return json(404, { error: 'not found' });
   } catch (e) {
     return json(500, { error: e.message });
@@ -356,4 +507,4 @@ if (require.main === module) {
   server.listen(PORT, '0.0.0.0', () => console.log(`GrowthPilot media service on :${PORT}, public ${PUBLIC_URL}`));
 }
 
-module.exports = { server, renderImages, renderReel, store, designFrames };
+module.exports = { server, renderImages, renderReel, store, designFrames, paceAudio, libraryList, libraryUpload, captionChunks, sfxCues };

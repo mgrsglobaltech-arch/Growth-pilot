@@ -88,6 +88,10 @@ You need: a server with Docker (a VPS with 2 vCPU / 4 GB RAM is comfortable for 
 | `creative.ai_clips_per_reel` | most AI video clips per reel (default 3) |
 | `creative.enhance_photos` / `creative.voiceover` | turn photo retouching or voiceovers off |
 | `creative.voiceover_language` / `creative.voice_id` | voiceover language (e.g. `Hindi`, `Telugu`) and ElevenLabs voice (default `ELEVENLABS_VOICE_ID`) |
+| `creative.voice_style` / `creative.voice_tempo` | `energetic` = excited delivery with tight pauses (best with `ELEVENLABS_MODEL=eleven_v3`); tempo speeds the narration up, e.g. `1.12` |
+| `creative.captions` | word-by-word captions synced to the voiceover, with keywords stressed in the brand colour, and scene cuts on the spoken words (default on) |
+| `creative.sound_effects` / `creative.ai_music` | whoosh on cuts, ring on calls, pop on messages; one AI background track if `music/` is empty. Made once with ElevenLabs and kept by the media service (default on) |
+| `brand.logo_on_dark_url` / `brand.logo_on_brand_url` | logo versions for dark backgrounds and for brand-colour backgrounds (e.g. all white) |
 
 ## Premium content
 
@@ -98,6 +102,8 @@ With `GEMINI_API_KEY` (and `ELEVENLABS_API_KEY` + a voice id for voiceovers) in 
 3. **AI video:** up to `ai_clips_per_reel` scenes become 4-second Veo clips animated *from your photo*, with natural sound (sizzle, pouring).
 4. **Voiceover:** ElevenLabs reads the script; the media service ducks the clip sound and music under the voice.
 5. **Check:** Claude reviews the cover and three frames of the finished reel next to your original photo. If the AI changed the food, it removes that clip and the reel is re-made from the photo; anything already paid for is reused, not generated again.
+**Reels with a voiceover** are cut to it: the narration is paced (`voice_style`, `voice_tempo`), ElevenLabs Scribe returns when each word is spoken, every scene starts on its *cue* words, and captions appear word by word. Scenes can be animated designs (`call_screen`, `chat`, `stat`, `before_after`, `cta`) when there is no fitting photo. Brand fonts, Telugu included, are bundled in `media/fonts/`.
+
 6. The approval card on WhatsApp shows what was used and the cost: `✨ 2 AI video clips · voiceover · AI cost $3.42`.
 
 **Costs (estimates, check your own pricing):** a 4 s Veo clip with sound ≈ $1.60, a retouched photo ≈ $0.14 (once per photo), a voiceover ≈ $0.02–0.05. A premium reel with 3 clips is about $5; a carousel about $0.15–0.60 the first time its photos are used. Every generation is logged in the `gp_ai_spend` table and counted against `creative.ai_monthly_cap_usd` before it runs. Send `AI` on WhatsApp to see this month's spend; the daily report shows it too.

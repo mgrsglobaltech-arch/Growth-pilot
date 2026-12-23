@@ -312,4 +312,4 @@ function render({ template, data = {}, photoUrl, brand: rawBrand, w = 1080, h = 
   }
 }
 
-module.exports = { render, TEMPLATES, brandDefaults };
+module.exports = { render, TEMPLATES, brandDefaults, FONT_CSS };
