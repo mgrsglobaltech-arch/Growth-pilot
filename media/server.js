@@ -145,7 +145,8 @@ function designFrames(template, data, secs) {
   }
   if (template === 'stat') {
     const m = /^(\d+)(.*)$/.exec(String(data.price || '').trim());
-    if (!m || Number(m[1]) < 2) return one;
+    // Count up only big numbers (40, 100): a small one (1 -> 3) would show a wrong number mid-way and on the cover.
+    if (!m || Number(m[1]) < 10) return one;
     const target = Number(m[1]); const k = Math.min(6, target);
     const vals = Array.from({ length: k }, (_, i) => Math.round((target * (i + 1)) / k));
     const tick = Math.min(0.12, (secs * 0.3) / k);
