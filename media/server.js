@@ -144,8 +144,9 @@ function designFrames(template, data, secs) {
     return [...ticks, { data, secs: secs - tick * total }];
   }
   if (template === 'stat') {
-    const m = /^(\d+)(.*)$/.exec(String(data.price || '').trim());
-    // Count up only big numbers (40, 100): a small one (1 -> 3) would show a wrong number mid-way and on the cover.
+    // Count up only a plain number of 10 or more with an optional short unit ("40 leads", "100%", "24x"):
+    // never times, dates, money with separators or small numbers, which would show wrong values mid-way.
+    const m = /^(\d+)(\s?[%x+]|\s?[A-Za-z]{1,12})?$/.exec(String(data.price || '').trim());
     if (!m || Number(m[1]) < 10) return one;
     const target = Number(m[1]); const k = Math.min(6, target);
     const vals = Array.from({ length: k }, (_, i) => Math.round((target * (i + 1)) / k));
@@ -240,7 +241,28 @@ const WORD_ANIM = [{ op: 0.25, rise: 14 }, { op: 0.65, rise: 6 }];
  * A transparent caption track (.mov with alpha): words appear as they are spoken.
  * words: [{text, start, end, key}] on the reel's timeline; sceneAt(t) -> scene for colours.
  */
-async function renderCaptions({ words, length, brand, sceneAt, dir, style = 'kinetic' }) {
+/**
+ * "Smart" captions: keep the screen clean. On photo/video scenes the narration is captioned in full.
+ * On designed scenes (which already carry their own headline), only a keyword is shown, and only
+ * if that word is not already written on the design.
+ */
+const plainWord = (w) => String(w).toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '');
+function smartChunks(chunks, sceneAt) {
+  const out = [];
+  for (const ch of chunks) {
+    const sc = sceneAt(ch[0].start) || {};
+    if (!sc.design) { out.push(ch); continue; }
+    const key = ch.find((w) => w.key);
+    if (!key) continue;
+    const d = sc.design.data || {};
+    const onScreen = [sc.text, d.kicker, d.body, d.price, d.cta, d.headline].filter(Boolean).join(' ').split(/\s+/).map(plainWord);
+    if (onScreen.includes(plainWord(key.text))) continue;
+    out.push([key]);
+  }
+  return out;
+}
+
+async function renderCaptions({ words, length, brand, sceneAt, dir, style = 'kinetic', mode = 'smart' }) {
   const b = brandDefaults(brand);
   const ctx = await (await browser()).newContext({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   try {
@@ -258,7 +280,8 @@ async function renderCaptions({ words, length, brand, sceneAt, dir, style = 'kin
       await pg.screenshot({ path: f, omitBackground: true });
       return f;
     };
-    const chunks = kinetic ? kineticChunks(words) : captionChunks(words);
+    let chunks = kinetic ? kineticChunks(words) : captionChunks(words);
+    if (mode === 'smart') chunks = smartChunks(chunks, sceneAt);
     for (let c = 0; c < chunks.length; c++) {
       const ch = chunks[c];
       const next = chunks[c + 1] ? chunks[c + 1][0].start : length;
@@ -340,19 +363,49 @@ font-family:'${b.font}','Plus Jakarta Sans',sans-serif;color:#fff;font-weight:80
 const sfxFile = (name) => { const f = path.join(SFX_DIR, `${name}.mp3`); return fs.existsSync(f) ? f : null; };
 
 /** Sound-effect cues for the scenes: whoosh on cuts, ring on calls, pop on messages/reveals. */
+/**
+ * Sound-effect cues, used sparingly: a whoosh on every other cut (with the white flash), the ring
+ * on the first call screen only, and a soft pop for chat messages. Levels are set in the mix
+ * (SFX_LUFS), well under the voice.
+ */
 function sfxCues(scenes, starts) {
   const cues = [];
+  let rang = false;
   scenes.forEach((sc, i) => {
     const t0 = starts[i]; const secs = starts[i + 1] - t0;
-    if (i > 0) cues.push(['whoosh', Math.max(0, t0 - 0.15), 0.5]);
+    if (i > 0 && i % 2 === 0) cues.push(['whoosh', Math.max(0, t0 - 0.15)]);
     const tpl = sc.design?.template;
-    if (tpl === 'call_screen') cues.push(['ring', t0 + 0.1, 0.3]);
-    if (tpl === 'chat' || tpl === 'before_after') {
+    if (tpl === 'call_screen' && !rang) { cues.push(['ring', t0 + 0.1]); rang = true; }
+    if (tpl === 'chat') {
       let t = t0;
-      designFrames(tpl, { ...sc.design.data }, secs).forEach((f, k) => { cues.push(['pop', t + 0.1, 0.55]); t += f.secs; });
+      designFrames(tpl, { ...sc.design.data }, secs).forEach((f) => { cues.push(['pop', t + 0.1]); t += f.secs; });
     }
   });
   return cues;
+}
+
+// Mix levels (integrated loudness, LUFS): the voice leads; music and effects sit well under it.
+const VOICE_LUFS = -16;
+const MUSIC_LUFS = -31;       // under narration (and ducked further while the voice speaks)
+const MUSIC_ALONE_LUFS = -20; // reels without narration
+const SFX_LUFS = { whoosh: -32, ring: -30, pop: -30 };
+const loudCache = new Map();
+/** Integrated loudness of a file (LUFS), measured once per file. */
+async function loudnessOf(file) {
+  if (loudCache.has(file)) return loudCache.get(file);
+  let lufs = null;
+  try {
+    const out = await new Promise((resolve) => execFile('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', 'ebur128=framelog=quiet', '-f', 'null', '-'], { timeout: 120000, maxBuffer: 5e6 }, (e, so, se) => resolve(String(se))));
+    const m = /I:\s*(-?[\d.]+) LUFS/.exec(out.split('Summary:').pop() || '');
+    lufs = m ? Number(m[1]) : null;
+  } catch { lufs = null; }
+  if (lufs != null && Number.isFinite(lufs) && lufs > -70) loudCache.set(file, lufs); else lufs = null;
+  return lufs;
+}
+/** Linear gain that brings a file to a target loudness (falls back to `def`). */
+async function gainTo(file, target, def) {
+  const l = await loudnessOf(file);
+  return l == null ? def : Math.min(4, Math.pow(10, (target - l) / 20));
 }
 
 /** Narration pacing: cut long pauses to a beat and/or change the tempo (pitch unchanged). */
@@ -464,28 +517,38 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
     // Clip sound: full when alone, lowered under narration.
     mix.push(`[0:a]apad,atrim=0:${length.toFixed(2)},volume=${vo ? 0.35 : 1}[s]`);
     const labels = ['[s]'];
+    let musicIdx = -1;
     if (track) {
       inputs.push('-stream_loop', '-1', '-i', track);
-      const vol = vo ? 0.12 : clipSound ? 0.3 : 0.8;
-      mix.push(`[${n}:a]atrim=0:${length.toFixed(2)},afade=t=in:d=0.5,afade=t=out:st=${Math.max(length - 1, 0).toFixed(2)}:d=1,volume=${vol}[m]`);
-      labels.push('[m]');
+      musicIdx = n;
       n += 1;
     }
     if (vo) {
+      // Steady narration level, then a copy that drives the music ducking.
       inputs.push('-i', vo);
-      mix.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,adelay=300|300,volume=1.0[n]`);
+      mix.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=${VOICE_LUFS}:TP=-1.5:LRA=7,aresample=44100,adelay=300|300,apad,atrim=0:${length.toFixed(2)},asplit=2[n][duck]`);
       labels.push('[n]');
       n += 1;
+    }
+    if (track) {
+      const vol = vo ? await gainTo(track, MUSIC_LUFS, 0.06) : clipSound ? 0.3 : await gainTo(track, MUSIC_ALONE_LUFS, 0.5);
+      const shaped = `[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${length.toFixed(2)},afade=t=in:d=0.8,afade=t=out:st=${Math.max(length - 1.5, 0).toFixed(2)}:d=1.5,volume=${vol.toFixed(4)}`;
+      // While the founder speaks, the music dips a further ~8 dB and comes back up in the pauses.
+      mix.push(vo ? `${shaped}[mraw];[mraw][duck]sidechaincompress=threshold=0.03:ratio=6:attack=40:release=450[m]` : `${shaped}[m]`);
+      labels.push('[m]');
+    } else if (vo) {
+      mix.push('[duck]anullsink');
     }
     // Sound effects (if the library has them): whoosh on cuts, ring on calls, pop on messages.
     if (sfx) {
       const shown = list10.slice(0, starts.length);
-      for (const [name, at, vol] of sfxCues(shown, [...starts, length])) {
+      for (const [name, at] of sfxCues(shown, [...starts, length])) {
         const f = sfxFile(name);
         if (!f || at >= length - 0.2) continue;
         const ms = Math.round(at * 1000);
+        const vol = await gainTo(f, SFX_LUFS[name] ?? -32, 0.2);
         inputs.push('-i', f);
-        mix.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,volume=${vol},adelay=${ms}|${ms}[x${n}]`);
+        mix.push(`[${n}:a]aresample=44100,aformat=channel_layouts=stereo,volume=${vol.toFixed(4)},adelay=${ms}|${ms}[x${n}]`);
         labels.push(`[x${n}]`);
         n += 1;
       }
@@ -495,7 +558,7 @@ async function renderReel({ scenes, brand, music = true, voiceover_url: voiceUrl
     let capFile = null;
     if (captions?.words?.length) {
       const sceneAt = (t) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= t) k += 1; return list10[k] || {}; };
-      capFile = await renderCaptions({ words: captions.words, length, brand, sceneAt, dir: tmp, style: captions.style || 'kinetic' });
+      capFile = await renderCaptions({ words: captions.words, length, brand, sceneAt, dir: tmp, style: captions.style || 'kinetic', mode: captions.mode || 'smart' });
       inputs.push('-i', capFile);
     }
     // Closing overlay (darken + Instagram handle) over the last 1.8 s.
@@ -647,4 +710,4 @@ if (require.main === module) {
   server.listen(PORT, '0.0.0.0', () => console.log(`GrowthPilot media service on :${PORT}, public ${PUBLIC_URL}`));
 }
 
-module.exports = { server, renderImages, renderReel, store, designFrames, paceAudio, voiceNote, libraryList, libraryUpload, captionChunks, kineticChunks, sfxCues, effectFilters };
+module.exports = { server, renderImages, renderReel, store, designFrames, paceAudio, voiceNote, libraryList, libraryUpload, captionChunks, kineticChunks, smartChunks, sfxCues, effectFilters, loudnessOf };
